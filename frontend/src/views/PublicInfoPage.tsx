@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/BrandMark";
 import { useState, useEffect } from "react";
 import { Link, useRoute } from "wouter";
 import {
@@ -60,7 +61,7 @@ const PAGES_DATA: Record<string, PageContent> = {
     imageAlt: "Modern executive office space with collaborative workspace",
     badge: "Enterprise Security",
     overview:
-      "NEXCORE's Multi-Tenant Architecture keeps client, project, consultant, and financial records safely scoped to your organization. Teams can discover organizations through safe domain matching, request access, and receive instant in-app alerts upon administrator approval.",
+      "UtilityQ's Multi-Tenant Architecture keeps client, project, consultant, and financial records safely scoped to your organization. Teams can discover organizations through safe domain matching, request access, and receive instant in-app alerts upon administrator approval.",
     keyMetrics: [
       {
         label: "Data Isolation",
@@ -174,7 +175,7 @@ const PAGES_DATA: Record<string, PageContent> = {
     imageAlt: "Global financial trading and multi-currency reporting screens",
     badge: "Multi-Currency Engine",
     overview:
-      "NEXCORE supports cross-border enterprise consulting firms operating across North America, Europe, the United Kingdom, and India. Every time entry permanently locks the prevailing consultant billing rate and project billing currency, eliminating retro-active rate drift.",
+      "UtilityQ supports cross-border enterprise consulting firms operating across North America, Europe, the United Kingdom, and India. Every time entry permanently locks the prevailing consultant billing rate and project billing currency, eliminating retro-active rate drift.",
     keyMetrics: [
       {
         label: "Currencies",
@@ -350,7 +351,7 @@ const PAGES_DATA: Record<string, PageContent> = {
       "Developer coding workstation with system architecture specifications",
     badge: "Technical Blueprint",
     overview:
-      "NEXCORE is engineered with clean separation of concerns: an express + tRPC backend running Node.js and TypeScript, paired with Next.js and Tailwind for client delivery. Full schema specifications and architecture blueprints are packaged with the platform.",
+      "UtilityQ is engineered with clean separation of concerns: an express + tRPC backend running Node.js and TypeScript, paired with Next.js and Tailwind for client delivery. Full schema specifications and architecture blueprints are packaged with the platform.",
     keyMetrics: [
       {
         label: "API Protocol",
@@ -408,7 +409,7 @@ const PAGES_DATA: Record<string, PageContent> = {
       "Enterprise executive team collaborating in high-rise corporate office",
     badge: "Client Proof",
     overview:
-      "Leading professional service organizations rely on NEXCORE to unify client rosters, prevent self-approved timesheet errors, track retainer margins in multiple currencies, and ensure compliance with strict international audit standards.",
+      "Leading professional service organizations rely on UtilityQ to unify client rosters, prevent self-approved timesheet errors, track retainer margins in multiple currencies, and ensure compliance with strict international audit standards.",
     keyMetrics: [
       {
         label: "Revenue Recovery",
@@ -466,7 +467,7 @@ const PAGES_DATA: Record<string, PageContent> = {
       "Secure data center servers and cryptographic shield visualization",
     badge: "ISO 27001 & GDPR",
     overview:
-      "At NEXCORE, security is foundational. From tenant-isolated MongoDB queries and PBKDF2 password salting to SameSite CSRF cookies and financial rate redaction, our architecture adheres to enterprise data protection mandates.",
+      "At UtilityQ, security is foundational. From tenant-isolated MongoDB queries and PBKDF2 password salting to SameSite CSRF cookies and financial rate redaction, our architecture adheres to enterprise data protection mandates.",
     keyMetrics: [
       {
         label: "Certifications",
@@ -646,12 +647,7 @@ export default function PublicInfoPage({
               textDecoration: "none",
             }}
           >
-            <img
-              className="brand-logo"
-              src="/nexcore-logo.png"
-              alt="NEXCORE Logo"
-              style={{ width: "38px", height: "38px" }}
-            />
+            <BrandMark className="brand-logo" />
             <div className="brand-titles">
               <span
                 className="brand-name"
@@ -662,7 +658,7 @@ export default function PublicInfoPage({
                   letterSpacing: "-0.02em",
                 }}
               >
-                NEXCORE
+                UtilityQ
               </span>
               <span
                 className="brand-tagline"
@@ -1145,7 +1141,7 @@ export default function PublicInfoPage({
                     color: "#FFFFFF",
                   }}
                 >
-                  Ready to deploy NEXCORE for your practice?
+                  Ready to deploy UtilityQ for your practice?
                 </h3>
                 <p
                   style={{
@@ -1218,12 +1214,7 @@ export default function PublicInfoPage({
                   gap: "10px",
                 }}
               >
-                <img
-                  className="brand-logo"
-                  src="/nexcore-logo.png"
-                  alt="NEXCORE Logo"
-                  style={{ width: "38px", height: "38px" }}
-                />
+                <BrandMark className="brand-logo" />
                 <div className="brand-titles">
                   <span
                     className="brand-name"
@@ -1234,7 +1225,7 @@ export default function PublicInfoPage({
                       letterSpacing: "-0.02em",
                     }}
                   >
-                    NEXCORE
+                    UtilityQ
                   </span>
                   <span
                     className="brand-tagline"
@@ -1250,7 +1241,7 @@ export default function PublicInfoPage({
                 </div>
               </div>
               <p className="footer-desc">
-                NEXCORE is an ISO 27001 certified and GDPR compliant enterprise
+                UtilityQ is an ISO 27001 certified and GDPR compliant enterprise
                 operations platform adhering to the highest standards of data
                 security, multi-tenant isolation, and financial governance.
               </p>
@@ -1352,7 +1343,7 @@ export default function PublicInfoPage({
               <div className="footer-title-bar" />
               <div className="footer-contact-info">
                 <address>
-                  NEXCORE Global HQ
+                  UtilityQ Global HQ
                   <br />
                   5273 Prospect Rd #305
                   <br />
@@ -1377,7 +1368,7 @@ export default function PublicInfoPage({
 
           <div className="footer-bottom-bar">
             <span>
-              © 2026 NEXCORE Technologies, Inc. All rights reserved. Built for
+              © 2026 UtilityQ All rights reserved. Built for
               strict financial integrity.
             </span>
             <span>Version 1.0.0 · Production Ready</span>

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   DollarSign,
   IndianRupee,
@@ -8,6 +8,9 @@ import {
   Search,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { BackendState } from "@/components/BackendState";
+import { trpc } from "@/lib/trpc";
+import type { BackendStatus } from "@/lib/backendService";
 import {
   EmptyState,
   KpiCard,
@@ -20,7 +23,6 @@ import type {
   CurrencyCode,
   Project,
   ReportingPeriod,
-  TimeEntry,
 } from "@/types";
 import { formatCurrency, formatNumber } from "@/lib/calculations";
 import { periodDateRange } from "@/lib/timeEntryService";
@@ -31,7 +33,8 @@ interface RevenueAnalyticsProps {
   consultants: Consultant[];
   clients: Client[];
   projects: Project[];
-  timeEntries: TimeEntry[];
+  backendStatus: BackendStatus;
+  onRetry: () => void;
 }
 
 export default function RevenueAnalytics({
@@ -40,7 +43,8 @@ export default function RevenueAnalytics({
   consultants,
   clients,
   projects,
-  timeEntries,
+  backendStatus,
+  onRetry,
 }: RevenueAnalyticsProps) {
   const { user, can } = useAuth();
   const [selectedCurrency, setSelectedCurrency] = useState<
@@ -48,166 +52,54 @@ export default function RevenueAnalytics({
   >("All");
   const [query, setQuery] = useState("");
 
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const hasFinancialPermission = can("metrics.financial");
-
-  // Filter entries to current reporting period
   const dateRange = periodDateRange(period);
-  const periodEntries = useMemo(() => {
-    return timeEntries.filter(entry => {
-      if (dateRange.from && entry.workDate < dateRange.from) return false;
-      if (dateRange.to && entry.workDate > dateRange.to) return false;
-      return true;
-    });
-  }, [timeEntries, dateRange]);
 
-  // Billable entries with rate snapshots
-  const billableEntries = useMemo(() => {
-    return periodEntries.filter(entry => {
-      return (
-        entry.billingClassification === "Billable" &&
-        (entry.status === "Approved" || entry.status === "Submitted") &&
-        entry.billingRateSnapshot != null &&
-        entry.currency != null
-      );
-    });
-  }, [periodEntries]);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setSearch(query.trim());
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
-  // Distinct currencies present in billable records
-  const availableCurrencies = useMemo(() => {
-    const set = new Set<CurrencyCode>();
-    billableEntries.forEach(e => {
-      if (e.currency) set.add(e.currency);
-    });
-    return Array.from(set);
-  }, [billableEntries]);
+  const summary = trpc.revenue.summary.useQuery(dateRange, {
+    enabled: hasFinancialPermission,
+    retry: false,
+    staleTime: 30_000,
+  });
+  const entries = trpc.revenue.entries.useQuery({
+    ...dateRange,
+    page,
+    currency: selectedCurrency === "All" ? undefined : selectedCurrency,
+    search: search || undefined,
+  }, { enabled: hasFinancialPermission, retry: false });
 
-  // Grouped estimated revenue by currency
-  const revenueByCurrency = useMemo(() => {
-    const totals: Record<
-      CurrencyCode,
-      { estimatedRevenue: number; billableHours: number; count: number }
-    > = {
-      USD: { estimatedRevenue: 0, billableHours: 0, count: 0 },
-      EUR: { estimatedRevenue: 0, billableHours: 0, count: 0 },
-      GBP: { estimatedRevenue: 0, billableHours: 0, count: 0 },
-      INR: { estimatedRevenue: 0, billableHours: 0, count: 0 },
-    };
+  const consultantById = useMemo(() => new Map(consultants.map(row => [row.id, row])), [consultants]);
+  const clientById = useMemo(() => new Map(clients.map(row => [row.id, row])), [clients]);
+  const projectById = useMemo(() => new Map(projects.map(row => [row.id, row])), [projects]);
+  const empty = { billableHours: 0, estimatedRevenue: 0, count: 0 };
+  const revenueByCurrency = {
+    USD: empty, EUR: empty, GBP: empty, INR: empty,
+    ...Object.fromEntries((summary.data?.currencies ?? []).map(row => [row.currency, row])),
+  };
+  const revenueByClient = (summary.data?.clients ?? []).flatMap(row => {
+    const client = row.id && clientById.get(row.id);
+    return client ? [{ ...client, ...row, id: client.id }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency));
+  const revenueByConsultant = (summary.data?.consultants ?? []).flatMap(row => {
+    const consultant = row.id && consultantById.get(row.id);
+    return consultant ? [{ ...consultant, ...row, id: consultant.id }] : [];
+  }).sort((a, b) => a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency));
+  const availableCurrencies = (summary.data?.currencies ?? []).map(row => row.currency).sort();
+  const filteredRecords = entries.data?.items ?? [];
+  const lastPage = Math.max(1, Math.ceil((entries.data?.total ?? 0) / (entries.data?.pageSize ?? 25)));
 
-    billableEntries.forEach(entry => {
-      const cur = entry.currency ?? "USD";
-      if (!totals[cur]) {
-        totals[cur] = { estimatedRevenue: 0, billableHours: 0, count: 0 };
-      }
-      const rev = (entry.billingRateSnapshot ?? 0) * entry.hours;
-      totals[cur].estimatedRevenue += rev;
-      totals[cur].billableHours += entry.hours;
-      totals[cur].count += 1;
-    });
-
-    return totals;
-  }, [billableEntries]);
-
-  // Revenue by Consultant
-  const revenueByConsultant = useMemo(() => {
-    return consultants
-      .flatMap(c => {
-        const cEntries = billableEntries.filter(e => e.consultantId === c.id);
-        const byCurrency = new Map<
-          CurrencyCode,
-          {
-            billableHours: number;
-            estimatedRevenue: number;
-            entryCount: number;
-          }
-        >();
-        cEntries.forEach(entry => {
-          const totals = byCurrency.get(entry.currency!) ?? {
-            billableHours: 0,
-            estimatedRevenue: 0,
-            entryCount: 0,
-          };
-          totals.billableHours += entry.hours;
-          totals.estimatedRevenue +=
-            (entry.billingRateSnapshot ?? 0) * entry.hours;
-          totals.entryCount += 1;
-          byCurrency.set(entry.currency!, totals);
-        });
-        return Array.from(byCurrency, ([currency, totals]) => ({
-          ...c,
-          currency,
-          ...totals,
-        }));
-      })
-      .filter(c => c.entryCount > 0)
-      .sort(
-        (a, b) =>
-          a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency)
-      );
-  }, [consultants, billableEntries]);
-
-  // Revenue by Client
-  const revenueByClient = useMemo(() => {
-    return clients
-      .flatMap(cl => {
-        const clEntries = billableEntries.filter(e => e.clientId === cl.id);
-        const byCurrency = new Map<
-          CurrencyCode,
-          {
-            billableHours: number;
-            estimatedRevenue: number;
-            entryCount: number;
-          }
-        >();
-        clEntries.forEach(entry => {
-          const totals = byCurrency.get(entry.currency!) ?? {
-            billableHours: 0,
-            estimatedRevenue: 0,
-            entryCount: 0,
-          };
-          totals.billableHours += entry.hours;
-          totals.estimatedRevenue +=
-            (entry.billingRateSnapshot ?? 0) * entry.hours;
-          totals.entryCount += 1;
-          byCurrency.set(entry.currency!, totals);
-        });
-        return Array.from(byCurrency, ([currency, totals]) => ({
-          ...cl,
-          currency,
-          ...totals,
-        }));
-      })
-      .filter(cl => cl.entryCount > 0)
-      .sort(
-        (a, b) =>
-          a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency)
-      );
-  }, [clients, billableEntries]);
-
-  // Filtered transaction-level records
-  const filteredRecords = useMemo(() => {
-    return billableEntries.filter(e => {
-      const consultant = consultants.find(c => c.id === e.consultantId);
-      const client = clients.find(c => c.id === e.clientId);
-      const project = projects.find(p => p.id === e.projectId);
-      const q = query.trim().toLowerCase();
-      const matchesQuery =
-        !q ||
-        e.description.toLowerCase().includes(q) ||
-        (consultant?.name.toLowerCase().includes(q) ?? false) ||
-        (client?.name.toLowerCase().includes(q) ?? false) ||
-        (project?.name.toLowerCase().includes(q) ?? false);
-      const matchesCurrency =
-        selectedCurrency === "All" || e.currency === selectedCurrency;
-      return matchesQuery && matchesCurrency;
-    });
-  }, [
-    billableEntries,
-    consultants,
-    clients,
-    projects,
-    query,
-    selectedCurrency,
-  ]);
+  useEffect(() => {
+    if (entries.data && page > lastPage) setPage(lastPage);
+  }, [entries.data, page, lastPage]);
 
   if (!hasFinancialPermission) {
     return (
@@ -238,6 +130,25 @@ export default function RevenueAnalytics({
               <code>metrics.financial</code> permission.
             </p>
           </div>
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (!backendStatus.ready || !summary.data) {
+    return (
+      <AppShell period={period} onPeriodChange={onPeriodChange}>
+        <div className="dashboard-page">
+          <h1>Revenue Analytics</h1>
+          <BackendState
+            loading={backendStatus.loading || summary.isLoading}
+            error={backendStatus.error ?? summary.error}
+            onRetry={() => {
+              onRetry();
+              void summary.refetch();
+            }}
+            title="Revenue data unavailable"
+          />
         </div>
       </AppShell>
     );
@@ -485,9 +396,10 @@ export default function RevenueAnalytics({
                 <Filter size={14} />
                 <select
                   value={selectedCurrency}
-                  onChange={e =>
-                    setSelectedCurrency(e.target.value as CurrencyCode | "All")
-                  }
+                  onChange={e => {
+                    setSelectedCurrency(e.target.value as CurrencyCode | "All");
+                    setPage(1);
+                  }}
                 >
                   <option value="All">All currencies</option>
                   {availableCurrencies.map(cur => (
@@ -514,11 +426,9 @@ export default function RevenueAnalytics({
               </thead>
               <tbody>
                 {filteredRecords.map(entry => {
-                  const consultant = consultants.find(
-                    c => c.id === entry.consultantId
-                  );
-                  const client = clients.find(c => c.id === entry.clientId);
-                  const project = projects.find(p => p.id === entry.projectId);
+                  const consultant = consultantById.get(entry.consultantId);
+                  const client = clientById.get(entry.clientId);
+                  const project = projectById.get(entry.projectId);
                   const entryRev =
                     (entry.billingRateSnapshot ?? 0) * entry.hours;
 
@@ -575,11 +485,22 @@ export default function RevenueAnalytics({
               </tbody>
             </table>
           </div>
-          {filteredRecords.length === 0 && (
+          {entries.isLoading ? <BackendState loading /> : entries.error ? (
+            <BackendState error={entries.error} title="Supporting entries unavailable" onRetry={() => void entries.refetch()} />
+          ) : filteredRecords.length === 0 && (
             <EmptyState
               title="No supporting records found"
               description="No billable time entries match the selected filters."
             />
+          )}
+          {lastPage > 1 && (
+            <div className="table-footer">
+              <span>Page {page} of {lastPage}</span>
+              <div className="pagination-controls">
+                <button type="button" className="button button-quiet" onClick={() => setPage(current => current - 1)} disabled={page <= 1}>Previous</button>
+                <button type="button" className="button button-quiet" onClick={() => setPage(current => current + 1)} disabled={page >= lastPage}>Next</button>
+              </div>
+            </div>
           )}
         </article>
       </div>

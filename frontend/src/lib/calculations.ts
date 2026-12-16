@@ -403,10 +403,13 @@ export function validateConsultantForm(
   if (!values.role.trim()) errors.role = "Role is required.";
   if (!values.department.trim()) errors.department = "Department is required.";
   if (
-    !(Number(values.weeklyCapacityHours) >= 0) ||
-    values.weeklyCapacityHours.trim() === ""
+    !(
+      Number(values.weeklyCapacityHours) > 0 &&
+      Number(values.weeklyCapacityHours) <= 168
+    )
   )
-    errors.weeklyCapacityHours = "Enter a non-negative weekly capacity.";
+    errors.weeklyCapacityHours =
+      "Enter a weekly capacity greater than 0 and no more than 168 hours.";
   if (!(Number(values.billingRate) >= 0) || values.billingRate.trim() === "")
     errors.billingRate = "Enter a valid non-negative billing rate.";
   if (!["Active", "On leave", "Inactive"].includes(values.employmentStatus))

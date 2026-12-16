@@ -70,33 +70,28 @@ export default function Retainers({
   const [toast, setToast] = useState<string | null>(null);
 
   const canManage = can("clients.manage");
-  const usageQueries = trpc.useQueries(queries =>
-    retainers.map(retainer =>
-      queries.retainers.usage(
-        { id: retainer.id },
-        { enabled: can("clients.read"), retry: false }
-      )
-    )
-  );
+  const insightsQuery = trpc.retainers.insights.useQuery(undefined, {
+    enabled: can("clients.read"),
+    retry: false,
+    staleTime: 30_000,
+  });
   const retainerUsages = useMemo(
     () =>
       new Map(
-        usageQueries.flatMap((result, index) =>
-          result.data ? [[retainers[index].id, result.data] as const] : []
-        )
+        insightsQuery.data?.usage.map(usage => [usage.retainerId, usage])
       ),
-    [usageQueries, retainers]
+    [insightsQuery.data?.usage]
   );
-  const usageError = usageQueries.find(result => result.error)?.error;
-  const usageLoading = usageQueries.some(result => result.isLoading);
-  const alertsQuery = trpc.retainers.alerts.useQuery(undefined, {
-    enabled: can("clients.read"),
-    retry: false,
-  });
-  const detailQuery = trpc.retainers.get.useQuery(
-    { id: detailId ?? "" },
-    { enabled: Boolean(detailId), retry: false }
+  const retainerAlerts = insightsQuery.data?.alerts;
+  const clientById = useMemo(
+    () => new Map(clients.map(client => [client.id, client])),
+    [clients]
   );
+  const projectById = useMemo(
+    () => new Map(projects.map(project => [project.id, project])),
+    [projects]
+  );
+  const selectedRetainer = retainers.find(retainer => retainer.id === detailId);
   useEffect(() => {
     const linkedRetainerId = new URLSearchParams(window.location.search).get(
       "retainerId"
@@ -107,27 +102,22 @@ export default function Retainers({
     )
       setDetailId(linkedRetainerId);
   }, [retainers]);
-  const refreshIntelligence = async () => {
-    await Promise.all([
-      alertsQuery.refetch(),
-      ...usageQueries.map(result => result.refetch()),
-    ]);
-  };
 
   // Filter and search
   const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase();
     return retainers.filter(retainer => {
-      const client = clients.find(c => c.id === retainer.clientId);
+      const client = clientById.get(retainer.clientId);
       const project = retainer.projectId
-        ? projects.find(p => p.id === retainer.projectId)
+        ? projectById.get(retainer.projectId)
         : null;
 
       const matchesQuery =
-        !query ||
-        retainer.name.toLowerCase().includes(query.toLowerCase()) ||
-        client?.name.toLowerCase().includes(query.toLowerCase()) ||
-        project?.name.toLowerCase().includes(query.toLowerCase()) ||
-        retainer.currency.toLowerCase().includes(query.toLowerCase());
+        !search ||
+        retainer.name.toLowerCase().includes(search) ||
+        client?.name.toLowerCase().includes(search) ||
+        project?.name.toLowerCase().includes(search) ||
+        retainer.currency.toLowerCase().includes(search);
 
       const matchesStatus =
         statusFilter === "all" || retainer.status === statusFilter;
@@ -135,7 +125,7 @@ export default function Retainers({
 
       return matchesQuery && matchesStatus && matchesType;
     });
-  }, [retainers, clients, projects, query, statusFilter, typeFilter]);
+  }, [retainers, clientById, projectById, query, statusFilter, typeFilter]);
 
   const statusCounts = useMemo(
     () => ({
@@ -169,7 +159,7 @@ export default function Retainers({
   const handleCreate = async (values: RetainerFormValues) => {
     try {
       await onCreate(values);
-      await refreshIntelligence();
+      void insightsQuery.refetch();
       setFormOpen(false);
       showToast("Retainer agreement created successfully.");
     } catch (error) {
@@ -183,7 +173,7 @@ export default function Retainers({
     if (!formRecord) return;
     try {
       await onUpdate(formRecord.id, values);
-      await refreshIntelligence();
+      void insightsQuery.refetch();
       setFormOpen(false);
       showToast("Retainer agreement updated successfully.");
     } catch (error) {
@@ -196,8 +186,7 @@ export default function Retainers({
   const handleActivate = async (retainer: Retainer) => {
     try {
       await onActivate(retainer.id);
-      await refreshIntelligence();
-      if (detailId === retainer.id) await detailQuery.refetch();
+      void insightsQuery.refetch();
       setActionMenu(null);
       showToast(`Retainer "${retainer.name}" activated.`);
     } catch (error) {
@@ -217,8 +206,7 @@ export default function Retainers({
     }
     try {
       await onTerminate(retainer.id);
-      await refreshIntelligence();
-      if (detailId === retainer.id) await detailQuery.refetch();
+      void insightsQuery.refetch();
       setActionMenu(null);
       showToast(`Retainer "${retainer.name}" terminated.`);
     } catch (error) {
@@ -297,31 +285,31 @@ export default function Retainers({
             title="Retainer alerts"
             detail="Threshold, exceeded, and expiry alerts from the backend"
           />
-          {alertsQuery.isLoading && (
+          {insightsQuery.isLoading && (
             <p role="status" className="retainer-alert-message">
               Loading alerts…
             </p>
           )}
-          {alertsQuery.error && (
+          {insightsQuery.error && (
             <div className="error-panel" role="alert">
-              {alertsQuery.error.message}
+              {insightsQuery.error.message}
               <button
                 type="button"
                 className="button button-quiet"
-                onClick={() => void alertsQuery.refetch()}
+                onClick={() => void insightsQuery.refetch()}
               >
                 Retry
               </button>
             </div>
           )}
-          {!alertsQuery.isLoading &&
-            !alertsQuery.error &&
-            !alertsQuery.data?.length && (
+          {!insightsQuery.isLoading &&
+            !insightsQuery.error &&
+            !retainerAlerts?.length && (
               <p className="retainer-alert-message">No retainer alerts.</p>
             )}
-          {!!alertsQuery.data?.length && (
+          {!!retainerAlerts?.length && (
             <ul className="retainer-alert-list">
-              {alertsQuery.data.map(alert => (
+              {retainerAlerts.map(alert => (
                 <li
                   key={`${alert.retainerId}-${alert.type}`}
                   className={`retainer-alert-item ${alert.severity}`}
@@ -424,9 +412,9 @@ export default function Retainers({
               </thead>
               <tbody>
                 {filtered.map(retainer => {
-                  const client = clients.find(c => c.id === retainer.clientId);
+                  const client = clientById.get(retainer.clientId);
                   const project = retainer.projectId
-                    ? projects.find(p => p.id === retainer.projectId)
+                    ? projectById.get(retainer.projectId)
                     : null;
                   const usage = retainerUsages.get(retainer.id);
 
@@ -628,27 +616,9 @@ export default function Retainers({
             </div>
           )}
 
-          {usageLoading && (
+          {insightsQuery.isLoading && (
             <div className="sr-only" role="status">
               Loading contract usage
-            </div>
-          )}
-          {usageError && (
-            <div
-              className="error-panel"
-              role="alert"
-              style={{ margin: 16, padding: 12 }}
-            >
-              Some contract usage could not be loaded.{" "}
-              <button
-                type="button"
-                className="button button-quiet"
-                onClick={() =>
-                  void Promise.all(usageQueries.map(result => result.refetch()))
-                }
-              >
-                Retry usage
-              </button>
             </div>
           )}
           {filtered.length > 0 && (
@@ -679,7 +649,7 @@ export default function Retainers({
               <div>
                 <span className="panel-eyebrow">Retainer details</span>
                 <h2 id="retainer-detail-title">
-                  {detailQuery.data?.name ?? "Contract overview"}
+                  {selectedRetainer?.name ?? "Retainer unavailable"}
                 </h2>
               </div>
               <button
@@ -691,39 +661,16 @@ export default function Retainers({
                 <X size={18} />
               </button>
             </div>
-            {detailQuery.isLoading ? (
-              <div role="status" aria-label="Loading retainer details">
-                <div className="overview-skeleton-block" />
-                <div
-                  className="overview-skeleton-block"
-                  style={{ marginTop: 12 }}
-                />
-              </div>
-            ) : null}
-            {detailQuery.error ? (
-              <div className="error-panel" role="alert">
-                {detailQuery.error.message}
-                <button
-                  type="button"
-                  className="button button-quiet"
-                  onClick={() => void detailQuery.refetch()}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : null}
-            {detailQuery.data &&
+            {selectedRetainer &&
               (() => {
-                const record = detailQuery.data;
+                const record = selectedRetainer;
                 const usage = retainerUsages.get(record.id);
-                const client = clients.find(
-                  item => item.id === record.clientId
-                );
+                const client = clientById.get(record.clientId);
                 const project = record.projectId
-                  ? projects.find(item => item.id === record.projectId)
+                  ? projectById.get(record.projectId)
                   : null;
                 const alerts =
-                  alertsQuery.data?.filter(
+                  retainerAlerts?.filter(
                     alert => alert.retainerId === record.id
                   ) ?? [];
                 const utilization = usage?.utilizationPercent;
@@ -741,9 +688,9 @@ export default function Retainers({
                     : usage.approvedAmount == null
                       ? "—"
                       : `${record.currency} ${formatCurrency(usage.approvedAmount, false, record.currency)}`
-                  : usageLoading
+                  : insightsQuery.isLoading
                     ? "Loading usage…"
-                    : usageError
+                    : insightsQuery.error
                       ? "Usage unavailable"
                       : "—";
                 const remaining = usage
@@ -866,9 +813,9 @@ export default function Retainers({
                     </section>
                     <section className="retainer-detail-alerts">
                       <h3>Alerts</h3>
-                      {alertsQuery.isLoading ? (
+                      {insightsQuery.isLoading ? (
                         <p>Loading alerts…</p>
-                      ) : alertsQuery.error ? (
+                      ) : insightsQuery.error ? (
                         <p role="alert">Alerts could not be loaded.</p>
                       ) : alerts.length ? (
                         <ul>

@@ -9,6 +9,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { BackendState } from "@/components/BackendState";
 import {
   EmptyState,
   KpiCard,
@@ -17,22 +18,28 @@ import {
 } from "@/components/DashboardPrimitives";
 import { useAuth } from "@/contexts/AuthContext";
 import { trpc } from "@/lib/trpc";
-import type { Consultant, ReportingPeriod, TimeEntry } from "@/types";
-import { formatNumber, availableWorkingHours } from "@/lib/calculations";
-import { periodDateRange } from "@/lib/timeEntryService";
+import type { Consultant, ReportingPeriod } from "@/types";
+import type { BackendStatus } from "@/lib/backendService";
+import {
+  formatNumber,
+  availableWorkingHours,
+  periodDateRange,
+} from "@/lib/calculations";
 
 interface UtilizationProps {
   period: ReportingPeriod;
   onPeriodChange: (period: ReportingPeriod) => void;
   consultants: Consultant[];
-  timeEntries: TimeEntry[];
+  backendStatus: BackendStatus;
+  onRetry: () => void;
 }
 
 export default function Utilization({
   period,
   onPeriodChange,
   consultants,
-  timeEntries,
+  backendStatus,
+  onRetry,
 }: UtilizationProps) {
   const { user } = useAuth();
   const isConsultantRole = user?.role === "consultant";
@@ -45,19 +52,22 @@ export default function Utilization({
   const [sortAsc, setSortAsc] = useState(false);
 
   // Filter entries to current reporting period
-  const dateRange = periodDateRange(period);
+  const dateRange = useMemo(() => periodDateRange(period), [period]);
   const attendanceQuery = trpc.attendance.billableSummary.useQuery(dateRange, {
     enabled: isConsultantRole,
     retry: false,
     refetchInterval: 30000,
   });
-  const periodEntries = useMemo(() => {
-    return timeEntries.filter(entry => {
-      if (dateRange.from && entry.workDate < dateRange.from) return false;
-      if (dateRange.to && entry.workDate > dateRange.to) return false;
-      return true;
-    });
-  }, [timeEntries, dateRange]);
+  const metricsQuery = trpc.timeEntries.groupedMetrics.useQuery(
+    { ...dateRange, groupBy: "consultantId" },
+    { enabled: !isConsultantRole, retry: false }
+  );
+  const metricsByConsultant = metricsQuery.data?.byId;
+  const attendanceHours =
+    (attendanceQuery.data?.totalBillableMinutes ?? 0) / 60;
+  const dataQuery = isConsultantRole ? attendanceQuery : metricsQuery;
+  const loading = backendStatus.loading || dataQuery.isLoading;
+  const error = backendStatus.error ?? dataQuery.error;
 
   // Derived consultant utilization records
   const utilizationRecords = useMemo(() => {
@@ -67,35 +77,15 @@ export default function Utilization({
         : consultants;
 
     return scopedConsultants.map(c => {
-      const cEntries = periodEntries.filter(e => e.consultantId === c.id);
-      const attendanceHours =
-        (attendanceQuery.data?.totalBillableMinutes ?? 0) / 60;
+      const metrics = metricsByConsultant?.[c.id];
       const totalLoggedHours = isConsultantRole
         ? attendanceHours
-        : cEntries.reduce((sum, e) => sum + e.hours, 0);
-      const submittedHours = isConsultantRole
-        ? 0
-        : cEntries
-            .filter(e => e.status === "Submitted")
-            .reduce((sum, e) => sum + e.hours, 0);
+        : (metrics?.loggedHours ?? 0);
+      const submittedHours = metrics?.submittedHours ?? 0;
       const approvedBillableHours = isConsultantRole
         ? attendanceHours
-        : cEntries
-            .filter(
-              e =>
-                e.status === "Approved" &&
-                e.billingClassification === "Billable"
-            )
-            .reduce((sum, e) => sum + e.hours, 0);
-      const approvedNonBillableHours = isConsultantRole
-        ? 0
-        : cEntries
-            .filter(
-              e =>
-                e.status === "Approved" &&
-                e.billingClassification === "Non-billable"
-            )
-            .reduce((sum, e) => sum + e.hours, 0);
+        : (metrics?.approvedBillableHours ?? 0);
+      const approvedNonBillableHours = metrics?.approvedNonBillableHours ?? 0;
 
       const available = availableWorkingHours(c, period, dateRange);
       const hasCapacity = available > 0;
@@ -128,12 +118,12 @@ export default function Utilization({
     });
   }, [
     consultants,
-    periodEntries,
+    metricsByConsultant,
     user,
     period,
     dateRange,
     isConsultantRole,
-    attendanceQuery.data,
+    attendanceHours,
   ]);
 
   // Filter & Sort
@@ -220,46 +210,56 @@ export default function Utilization({
     }
   };
 
+  const heading = (
+    <div className="page-heading-row">
+      <div>
+        <p className="eyebrow">
+          Delivery performance <span className="eyebrow-dot" />
+        </p>
+        <h1>Utilization Analytics</h1>
+        <p className="page-subtitle">
+          {isConsultantRole ? (
+            <>
+              Calculated from backend-tracked sign-in hours ÷ available working
+              hours × 100.
+            </>
+          ) : (
+            <>
+              Calculated strictly as{" "}
+              <strong>
+                Approved Billable Hours ÷ Available Working Hours × 100
+              </strong>
+              .
+            </>
+          )}
+        </p>
+      </div>
+    </div>
+  );
+
+  if (loading || error) {
+    return (
+      <AppShell period={period} onPeriodChange={onPeriodChange}>
+        <div className="dashboard-page">
+          {heading}
+          <BackendState
+            loading={loading}
+            error={error}
+            title="Utilization data unavailable"
+            onRetry={() => {
+              if (backendStatus.error) onRetry();
+              if (dataQuery.error) void dataQuery.refetch();
+            }}
+          />
+        </div>
+      </AppShell>
+    );
+  }
+
   return (
     <AppShell period={period} onPeriodChange={onPeriodChange}>
       <div className="dashboard-page">
-        <div className="page-heading-row">
-          <div>
-            <p className="eyebrow">
-              Delivery performance <span className="eyebrow-dot" />
-            </p>
-            <h1>Utilization Analytics</h1>
-            <p className="page-subtitle">
-              {isConsultantRole ? (
-                <>
-                  Calculated from backend-tracked sign-in hours ÷ available
-                  working hours × 100.
-                </>
-              ) : (
-                <>
-                  Calculated strictly as{" "}
-                  <strong>
-                    Approved Billable Hours ÷ Available Working Hours × 100
-                  </strong>
-                  .
-                </>
-              )}
-            </p>
-          </div>
-        </div>
-
-        {isConsultantRole && attendanceQuery.error && (
-          <div className="error-panel" role="alert">
-            Attendance-based billable hours could not be loaded.
-            <button
-              type="button"
-              className="button button-quiet"
-              onClick={() => void attendanceQuery.refetch()}
-            >
-              Retry
-            </button>
-          </div>
-        )}
+        {heading}
 
         {/* KPI Cards */}
         <section className="kpi-grid" style={{ marginBottom: "20px" }}>
@@ -284,11 +284,7 @@ export default function Utilization({
                 ? "Tracked billable hours"
                 : "Approved billable hours"
             }
-            value={
-              isConsultantRole && attendanceQuery.isLoading
-                ? "…"
-                : `${formatNumber(summary.totalBillable)} hrs`
-            }
+            value={`${formatNumber(summary.totalBillable)} hrs`}
             detail={`Across ${utilizationRecords.length} consultant records`}
             icon={<Users size={17} />}
             accent="blue"

@@ -50,7 +50,6 @@ interface TimeTrackingProps {
   view?: "timesheets" | "approvals";
   period: ReportingPeriod;
   onPeriodChange: (period: ReportingPeriod) => void;
-  records: TimeEntry[];
   consultants: Consultant[];
   clients: Client[];
   projects: Project[];
@@ -71,10 +70,9 @@ export default function TimeTracking({
   view = "timesheets",
   period,
   onPeriodChange,
-  records,
   consultants,
-  clients: directoryClients,
-  projects: directoryProjects,
+  clients,
+  projects,
   backendStatus,
   onCreate,
   onUpdate,
@@ -82,53 +80,8 @@ export default function TimeTracking({
   onRetry,
 }: TimeTrackingProps) {
   const { can, user } = useAuth();
-  const historyClients = useMemo(
-    () => [
-      ...new Map(
-        records.flatMap(entry =>
-          entry.clientReference
-            ? [[entry.clientReference.id, entry.clientReference] as const]
-            : []
-        )
-      ).values(),
-    ],
-    [records]
-  );
-  const historyProjects = useMemo(
-    () => [
-      ...new Map(
-        records.flatMap(entry =>
-          entry.projectReference
-            ? [[entry.projectReference.id, entry.projectReference] as const]
-            : []
-        )
-      ).values(),
-    ],
-    [records]
-  );
-  const clients: Client[] = useMemo(
-    () =>
-      can("clients.read")
-        ? directoryClients
-        : [
-            ...new Map(
-              [...directoryClients, ...historyClients].map(c => [c.id, c])
-            ).values(),
-          ],
-    [can, directoryClients, historyClients]
-  );
-  const projects: Project[] = useMemo(
-    () =>
-      can("projects.read")
-        ? directoryProjects
-        : [
-            ...new Map(
-              [...directoryProjects, ...historyProjects].map(p => [p.id, p])
-            ).values(),
-          ],
-    [can, directoryProjects, historyProjects]
-  );
   const [query, setQuery] = useState("");
+  const [search, setSearch] = useState("");
   const [consultantId, setConsultantId] = useState("");
   const [clientId, setClientId] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -155,6 +108,15 @@ export default function TimeTracking({
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(
     view === "timesheets" ? "grid" : "list"
   );
+  const isListView = view === "approvals" || displayMode === "list";
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setSearch(query.trim());
+      setPage(1);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   useEffect(() => {
     if (view !== "approvals" && period !== "custom")
@@ -176,13 +138,13 @@ export default function TimeTracking({
       status: effectiveStatus || undefined,
       from: dateRange.from || undefined,
       to: dateRange.to || undefined,
-      query: query.trim() || undefined,
+      query: search || undefined,
       page,
       pageSize,
     },
     {
       enabled:
-        backendStatus.ready &&
+        isListView &&
         !(view === "timesheets" && user?.role === "consultant"),
       retry: false,
     }
@@ -410,30 +372,6 @@ export default function TimeTracking({
       </AppShell>
     );
   }
-  if (entriesQuery.isLoading)
-    return (
-      <AppShell period={period} onPeriodChange={onPeriodChange} alertCount={0}>
-        <div className="dashboard-page">
-          <BackendState loading title="Loading time entries" />
-        </div>
-      </AppShell>
-    );
-  if (entriesQuery.error)
-    return (
-      <AppShell period={period} onPeriodChange={onPeriodChange} alertCount={0}>
-        <div className="dashboard-page">
-          <BackendState
-            error={entriesQuery.error}
-            onRetry={() => {
-              void entriesQuery.refetch();
-              onRetry();
-            }}
-            title="Time entries unavailable"
-          />
-        </div>
-      </AppShell>
-    );
-
   return (
     <AppShell period={period} onPeriodChange={onPeriodChange}>
       <div className="dashboard-page time-tracking-page">
@@ -455,19 +393,17 @@ export default function TimeTracking({
                 : "Review submitted consultant time, confirm delivery details, and record approval decisions."
               : "Capture work, preserve billing context, and move entries through review."
           }
-          meta={
+          meta={isListView && entriesQuery.data ? (
             <span className="last-updated">
               <span className="pulse-dot" />
               {view === "approvals"
                 ? `${formatNumber(totalEntries)} awaiting review`
                 : `${formatNumber(totalEntries)} entries`}
             </span>
-          }
+          ) : undefined}
           actions={
             view === "timesheets" ? (
-              <div
-                style={{ display: "flex", alignItems: "center", gap: "10px" }}
-              >
+              <div className="timesheet-view-actions">
                 <div className="view-mode-toggle-pill">
                   <button
                     type="button"
@@ -506,7 +442,9 @@ export default function TimeTracking({
               clients={clients}
               projects={projects}
               canViewFinancials={canViewFinancials}
-              onRefreshList={() => void entriesQuery.refetch()}
+              onRefreshList={() => {
+                if (isListView) void entriesQuery.refetch();
+              }}
             />
           </>
         ) : (
@@ -763,7 +701,9 @@ export default function TimeTracking({
                 ))}
               </tbody>
             </DataTable>
-            {rows.length === 0 && (
+            {entriesQuery.isLoading ? <BackendState loading /> : entriesQuery.error ? (
+              <BackendState error={entriesQuery.error} title="Time entries unavailable" onRetry={() => void entriesQuery.refetch()} />
+            ) : rows.length === 0 && (
               <EmptyState
                 title={
                   view === "approvals"
@@ -833,7 +773,7 @@ export default function TimeTracking({
           >
             <TimeEntryForm
               record={formRecord}
-              records={records}
+              records={entriesQuery.data?.items ?? []}
               consultants={consultants}
               clients={clients}
               projects={projects}

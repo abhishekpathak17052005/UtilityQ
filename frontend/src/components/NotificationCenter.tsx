@@ -27,6 +27,7 @@ export function NotificationCenter() {
   const { data: unreadData } = trpc.notifications.unreadCount.useQuery(
     undefined,
     {
+      staleTime: 10_000,
       refetchInterval: 10000,
     }
   );

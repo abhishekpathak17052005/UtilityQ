@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/BrandMark";
 import { useState, useMemo } from "react";
 import {
   FileText,
@@ -1453,11 +1454,7 @@ export default function Invoices({
                       gap: "10px",
                     }}
                   >
-                    <img
-                      src="/nexcore-logo.png"
-                      alt="Logo"
-                      style={{ width: "42px", height: "42px" }}
-                    />
+                    <BrandMark className="brand-logo" />
                     <div>
                       <h2
                         style={{
@@ -1467,7 +1464,7 @@ export default function Invoices({
                           letterSpacing: "-0.02em",
                         }}
                       >
-                        {orgQuery.data?.name || "NEXCORE Operations"}
+                        {orgQuery.data?.name || "UtilityQ Operations"}
                       </h2>
                       <span
                         style={{

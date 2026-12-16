@@ -177,31 +177,16 @@ export default function Consultants({
     setFormMode("edit");
   };
   const handleCreate = async (values: ConsultantFormValues) => {
-    try {
-      await onCreate(values);
-      setFormMode(null);
-      showToast("Consultant saved to persistent records.");
-    } catch (error) {
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Consultant could not be saved."
-      );
-    }
+    await onCreate(values);
+    clearFilters();
+    setFormMode(null);
+    showToast("Consultant added.");
   };
   const handleUpdate = async (values: ConsultantFormValues) => {
     if (!formRecord) return;
-    try {
-      await onUpdate(formRecord.id, values);
-      setFormMode(null);
-      showToast("Consultant updated in persistent records.");
-    } catch (error) {
-      showToast(
-        error instanceof Error
-          ? error.message
-          : "Consultant could not be updated."
-      );
-    }
+    await onUpdate(formRecord.id, values);
+    setFormMode(null);
+    showToast("Consultant updated.");
   };
   const handleDeactivate = async (record: Consultant) => {
     if (!window.confirm(`Deactivate ${record.name}?`)) return;

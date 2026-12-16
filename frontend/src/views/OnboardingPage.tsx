@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/BrandMark";
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -136,6 +137,7 @@ export function OnboardingPage() {
     >
       {/* Top Header */}
       <header
+        className="membership-page-header"
         style={{
           maxWidth: "880px",
           margin: "0 auto 32px",
@@ -145,22 +147,7 @@ export function OnboardingPage() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div
-            style={{
-              width: "38px",
-              height: "38px",
-              borderRadius: "10px",
-              background: "linear-gradient(135deg, #059669, #065F46)",
-              display: "grid",
-              placeItems: "center",
-              color: "#FFFFFF",
-              fontWeight: 850,
-              fontSize: "16px",
-              boxShadow: "0 4px 12px rgba(4, 120, 87, 0.2)",
-            }}
-          >
-            N
-          </div>
+          <BrandMark />
           <div>
             <h1
               style={{
@@ -170,7 +157,7 @@ export function OnboardingPage() {
                 margin: 0,
               }}
             >
-              NEXCORE
+              UtilityQ
             </h1>
             <span
               style={{
@@ -212,13 +199,13 @@ export function OnboardingPage() {
       {/* Main Container - Secondary Pure White Card */}
       <main style={{ maxWidth: "880px", margin: "0 auto" }}>
         <div
+          className="onboarding-card"
           style={{
             background: "#FFFFFF",
             borderRadius: "20px",
             border: "1px solid #E2E8F0",
             boxShadow:
               "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04)",
-            padding: "38px",
           }}
         >
           {/* Welcome User Header */}
@@ -267,6 +254,7 @@ export function OnboardingPage() {
 
           {/* Tab Selector */}
           <div
+            className="onboarding-tabs"
             style={{
               display: "flex",
               background: "#F1F5F9",
@@ -282,7 +270,6 @@ export function OnboardingPage() {
               onClick={() => setActiveTab("join")}
               style={{
                 flex: 1,
-                padding: "10px 16px",
                 borderRadius: "8px",
                 border: "none",
                 background: activeTab === "join" ? "#FFFFFF" : "transparent",
@@ -310,7 +297,6 @@ export function OnboardingPage() {
               onClick={() => setActiveTab("create")}
               style={{
                 flex: 1,
-                padding: "10px 16px",
                 borderRadius: "8px",
                 border: "none",
                 background: activeTab === "create" ? "#FFFFFF" : "transparent",
@@ -366,7 +352,7 @@ export function OnboardingPage() {
                       type="text"
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
-                      placeholder="Type organization name or identifier (e.g. Nexcore, Acme)..."
+                      placeholder="Type organization name or identifier (e.g. Acme, Apex)..."
                       style={{
                         paddingLeft: "42px",
                         paddingRight: "14px",
@@ -699,7 +685,7 @@ export function OnboardingPage() {
                     type="text"
                     value={createName}
                     onChange={e => handleNameChange(e.target.value)}
-                    placeholder="e.g. Apex Strategic Advisory, Nexcore Partners"
+                    placeholder="e.g. Apex Strategic Advisory, UtilityQ Partners"
                     style={{
                       width: "100%",
                       padding: "12px 14px",

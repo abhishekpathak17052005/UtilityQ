@@ -1,3 +1,4 @@
+import { BrandMark } from "@/components/BrandMark";
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -87,22 +88,7 @@ export function PendingApprovalView() {
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <div
-            style={{
-              width: "38px",
-              height: "38px",
-              borderRadius: "10px",
-              background: "linear-gradient(135deg, #059669, #065F46)",
-              display: "grid",
-              placeItems: "center",
-              color: "#FFFFFF",
-              fontWeight: 850,
-              fontSize: "16px",
-              boxShadow: "0 4px 12px rgba(4, 120, 87, 0.2)",
-            }}
-          >
-            N
-          </div>
+          <BrandMark />
           <div>
             <h1
               style={{
@@ -113,7 +99,7 @@ export function PendingApprovalView() {
                 letterSpacing: "0.02em",
               }}
             >
-              NEXCORE
+              UtilityQ
             </h1>
             <span
               style={{

@@ -21,7 +21,7 @@ interface ConsultantFormProps {
   canViewFinancials: boolean;
   record?: Consultant;
   records: Consultant[];
-  onSubmit: (values: ConsultantFormValues) => void;
+  onSubmit: (values: ConsultantFormValues) => Promise<void>;
   onCancel: () => void;
 }
 
@@ -37,6 +37,7 @@ export function ConsultantForm({
   );
   const [errors, setErrors] = useState<ConsultantValidationErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const departments = useMemo(
     () => [...new Set(records.map(item => item.department))].sort(),
     [records]
@@ -61,12 +62,20 @@ export function ConsultantForm({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (submitting) return;
+    setSubmitError(null);
     const nextErrors = validateConsultantForm(values, records, record?.id);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
     setSubmitting(true);
     try {
       await onSubmit(values);
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Could not save the consultant."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -240,6 +249,11 @@ export function ConsultantForm({
           </Field>
         </div>
       </div>
+      {submitError && (
+        <p className="field-error" role="alert">
+          {submitError}
+        </p>
+      )}
       {Object.keys(errors).length > 0 && (
         <div className="form-error-summary">
           <AlertCircle size={16} />

@@ -1,6 +1,8 @@
+import { BrandMark } from "@/components/BrandMark";
 import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { PRODUCT_NAME } from "@/lib/brand";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   ShieldCheck,
@@ -119,16 +121,10 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [showScrollTop, setShowScrollTop] = useState(false);
 
   useEffect(() => {
-    // Ensure feature cards and stat cards on landing page are fully visible
-    const elements = document.querySelectorAll(
-      ".landing-container .feature-box, .landing-container .stat-card"
-    );
-    elements.forEach(el => el.classList.add("is-scroll-visible"));
-
     const handleScroll = () => {
       setShowScrollTop(window.scrollY > 250);
     };
-    window.addEventListener("scroll", handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -145,7 +141,10 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const canSetupQuery = trpc.auth.canSetupAdmin.useQuery();
+  const canSetupQuery = trpc.auth.canSetupAdmin.useQuery(undefined, {
+    enabled: authMode !== null,
+    staleTime: 60_000,
+  });
   const { data: searchOrgs = [], isLoading: searchLoading } =
     trpc.organizations.search.useQuery(
       { query: debouncedSearch, limit: 5 },
@@ -327,14 +326,9 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       <header className="landing-header">
         <div className="landing-header-inner">
           <div className="landing-brand">
-            <img
-              className="brand-logo"
-              src="/nexcore-logo.png"
-              alt=""
-              aria-hidden="true"
-            />
+            <BrandMark className="brand-logo" />
             <div className="brand-titles">
-              <span className="brand-name">NEXCORE</span>
+              <span className="brand-name">{PRODUCT_NAME}</span>
               <span className="brand-tagline">
                 Consultant Operations & Analytics
               </span>
@@ -458,6 +452,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
         {/* Illustrative dashboard preview with explicitly labeled sample values */}
         <div
+          className="landing-preview"
           style={{
             width: "100%",
             maxWidth: "1060px",
@@ -466,7 +461,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
             borderRadius: "20px",
             boxShadow:
               "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05)",
-            padding: "24px 28px",
             margin: "0 auto 36px",
             textAlign: "left",
           }}
@@ -537,9 +531,8 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
           {/* Metric Chips Row */}
           <div
+            className="landing-preview-metrics"
             style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
               gap: "16px",
               marginBottom: "24px",
             }}
@@ -728,10 +721,13 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
           {/* Sample Active Consultants Table */}
           <div
+            tabIndex={0}
+            role="region"
+            aria-label="Sample consultant table"
+            className="landing-preview-table table-scroll"
             style={{
               border: "1px solid #E2E8F0",
               borderRadius: "12px",
-              overflow: "hidden",
             }}
           >
             <table
@@ -1206,12 +1202,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   gap: "10px",
                 }}
               >
-                <img
-                  className="brand-logo"
-                  src="/nexcore-logo.png"
-                  alt="NEXCORE Logo"
-                  style={{ width: "38px", height: "38px" }}
-                />
+                <BrandMark className="brand-logo" />
                 <div className="brand-titles">
                   <span
                     className="brand-name"
@@ -1222,7 +1213,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                       letterSpacing: "-0.02em",
                     }}
                   >
-                    NEXCORE
+                    UtilityQ
                   </span>
                   <span
                     className="brand-tagline"
@@ -1238,7 +1229,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                 </div>
               </div>
               <p className="footer-desc">
-                NEXCORE is an ISO 27001 certified and GDPR compliant enterprise
+                UtilityQ is an ISO 27001 certified and GDPR compliant enterprise
                 operations platform adhering to the highest standards of data
                 security, multi-tenant isolation, and financial governance.
               </p>
@@ -1348,7 +1339,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <div className="footer-title-bar" />
               <div className="footer-contact-info">
                 <address>
-                  NEXCORE Global HQ
+                  UtilityQ Global HQ
                   <br />
                   5273 Prospect Rd #305
                   <br />
@@ -1407,7 +1398,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           {/* Bottom Copyright Row */}
           <div className="footer-bottom-bar">
             <span>
-              © 2026 NEXCORE Technologies, Inc. All rights reserved. Built for
+              © 2026 UtilityQ All rights reserved. Built for
               strict financial integrity.
             </span>
             <span>Version 1.0.0 · Production Ready</span>
@@ -1439,7 +1430,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                 {authMode === "login" && (
                   <>
                     <Lock size={20} className="text-blue-600" />
-                    <h3>NEXCORE Log In</h3>
+                    <h3>UtilityQ Log In</h3>
                   </>
                 )}
                 {authMode === "forgotPassword" && (

@@ -1,27 +1,12 @@
-import { useState } from "react";
-import { Link, Route, Switch } from "wouter";
+import { lazy, Suspense, useLayoutEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link, Route, Switch, useLocation } from "wouter";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/views/NotFound";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
-import Home from "./views/Home";
-import Consultants from "./views/Consultants";
-import TimeTracking from "./views/TimeTracking";
-import Utilization from "./views/Utilization";
-import RevenueAnalytics from "./views/RevenueAnalytics";
-import ClientsProjects from "./views/ClientsProjects";
-import Alerts from "./views/Alerts";
-import Retainers from "./views/Retainers";
-import Invoices from "./views/Invoices";
-import Expenses from "./views/Expenses";
-import Reports from "./views/Reports";
-import Settings from "./views/Settings";
-import Superadmin from "./views/Superadmin";
-import LandingPage from "./views/LandingPage";
-import { OnboardingPage } from "./views/OnboardingPage";
-import { PendingApprovalView } from "./views/PendingApprovalView";
-import PublicInfoPage from "./views/PublicInfoPage";
+import AdminDashboard from "./views/AdminDashboard";
 import { trpc } from "@/lib/trpc";
 import { useScopedOrganizationId } from "@/lib/orgScope";
 import type { BackendStatus } from "@/lib/backendService";
@@ -47,11 +32,37 @@ import type {
   RetainerFormValues,
 } from "@/types";
 
+const Home = lazy(() => import("./views/Home"));
+const Consultants = lazy(() => import("./views/Consultants"));
+const TimeTracking = lazy(() => import("./views/TimeTracking"));
+const Utilization = lazy(() => import("./views/Utilization"));
+const RevenueAnalytics = lazy(() => import("./views/RevenueAnalytics"));
+const ClientsProjects = lazy(() => import("./views/ClientsProjects"));
+const Alerts = lazy(() => import("./views/Alerts"));
+const Retainers = lazy(() => import("./views/Retainers"));
+const Invoices = lazy(() => import("./views/Invoices"));
+const Expenses = lazy(() => import("./views/Expenses"));
+const Reports = lazy(() => import("./views/Reports"));
+const Settings = lazy(() => import("./views/Settings"));
+const Superadmin = lazy(() => import("./views/Superadmin"));
+const LandingPage = lazy(() => import("./views/LandingPage"));
+const OnboardingPage = lazy(() => import("./views/OnboardingPage").then(module => ({ default: module.OnboardingPage })));
+const PendingApprovalView = lazy(() => import("./views/PendingApprovalView").then(module => ({ default: module.PendingApprovalView })));
+const PublicInfoPage = lazy(() => import("./views/PublicInfoPage"));
+
+const REFERENCE_STALE_TIME = 60_000;
+const directoryRoutes = new Set([
+  "/consultants", "/time-tracking", "/approvals", "/clients-projects", "/clients", "/projects",
+  "/retainers", "/invoices", "/expenses", "/revenue", "/reports",
+]);
+const consultantRoutes = new Set([
+  "/consultants", "/time-tracking", "/approvals", "/utilization", "/revenue", "/expenses", "/reports", "/settings",
+]);
+
 interface RouterProps {
   period: ReportingPeriod;
   onPeriodChange: (period: ReportingPeriod) => void;
   consultants: Consultant[];
-  timeEntries: TimeEntry[];
   clients: Client[];
   projects: Project[];
   retainers: Retainer[];
@@ -331,7 +342,6 @@ function Router({
   period,
   onPeriodChange,
   consultants,
-  timeEntries,
   clients,
   projects,
   retainers,
@@ -357,7 +367,6 @@ function Router({
   const timeTrackingProps = {
     period,
     onPeriodChange,
-    records: timeEntries,
     consultants,
     clients,
     projects,
@@ -445,6 +454,16 @@ function Router({
               </ProtectedView>
             );
           }
+          if (user.role === "admin" || user.role === "superadmin") {
+            return (
+              <ProtectedView permission="users.manage">
+                <AdminDashboard
+                  period={period}
+                  onPeriodChange={onPeriodChange}
+                />
+              </ProtectedView>
+            );
+          }
           return (
             <ProtectedView>
               <Home
@@ -457,6 +476,26 @@ function Router({
             </ProtectedView>
           );
         }}
+      </Route>
+      <Route path="/admin">
+        {() => (
+          <ProtectedView permission="users.manage">
+            <AdminDashboard period={period} onPeriodChange={onPeriodChange} />
+          </ProtectedView>
+        )}
+      </Route>
+      <Route path="/overview">
+        {() => (
+          <ProtectedView>
+            <Home
+              period={period}
+              onPeriodChange={onPeriodChange}
+              consultants={consultants}
+              backendStatus={backendStatus}
+              onRetry={onRetry}
+            />
+          </ProtectedView>
+        )}
       </Route>
       <Route path="/consultants">
         {() => (
@@ -504,7 +543,8 @@ function Router({
               period={period}
               onPeriodChange={onPeriodChange}
               consultants={consultants}
-              timeEntries={timeEntries}
+              backendStatus={backendStatus}
+              onRetry={onRetry}
             />
           </ProtectedView>
         )}
@@ -518,7 +558,8 @@ function Router({
               consultants={consultants}
               clients={clients}
               projects={projects}
-              timeEntries={timeEntries}
+              backendStatus={backendStatus}
+              onRetry={onRetry}
             />
           </ProtectedView>
         )}
@@ -636,6 +677,12 @@ function Router({
 
 function App() {
   const [period, setPeriod] = useState<ReportingPeriod>("this-month");
+  const [location] = useLocation();
+  useLayoutEffect(() => {
+    window.scrollTo({ left: 0, top: 0, behavior: "instant" });
+  }, [location]);
+  const queryClient = useQueryClient();
+  const utils = trpc.useUtils();
   const authQuery = trpc.auth.me.useQuery(undefined, {
     retry: false,
     refetchOnWindowFocus: false,
@@ -650,55 +697,46 @@ function App() {
         authQuery.data.membershipStatus === "active")
   );
   const isConsultant = role === "consultant";
+  const route = location.replace(/\/+$/, "") || "/";
+  const usesOverview = route === "/overview" ||
+    (route === "/" && role !== "admin" && role !== "superadmin");
+  const usesDirectory = directoryRoutes.has(route);
+  const usesWorkOptions = isActiveMember && isConsultant &&
+    route === "/expenses";
   const canViewFinancials =
     isActiveMember && roleHasPermission(role, "metrics.financial");
   const canReadConsultants =
-    isActiveMember && roleHasPermission(role, "consultants.read");
+    isActiveMember && (usesOverview || consultantRoutes.has(route)) && roleHasPermission(role, "consultants.read");
   const canReadClients =
-    isActiveMember && roleHasPermission(role, "clients.read");
+    isActiveMember && usesDirectory && roleHasPermission(role, "clients.read");
   const canReadProjects =
-    isActiveMember && roleHasPermission(role, "projects.read");
-  const canReadTimeEntries =
-    isActiveMember && roleHasPermission(role, "time.read");
-  const canReadRetainers = canReadClients && !isConsultant;
+    isActiveMember && usesDirectory && roleHasPermission(role, "projects.read");
+  const canReadRetainers = canReadClients && route === "/retainers";
 
   const consultantQuery = trpc.consultants.list.useQuery(undefined, {
     enabled: canReadConsultants,
     retry: false,
+    staleTime: REFERENCE_STALE_TIME,
   });
   const clientQuery = trpc.clients.list.useQuery(undefined, {
-    enabled: canReadClients && !isConsultant,
+    enabled: canReadClients,
     retry: false,
+    staleTime: REFERENCE_STALE_TIME,
   });
   const projectQuery = trpc.projects.list.useQuery(undefined, {
-    enabled: canReadProjects && !isConsultant,
+    enabled: canReadProjects,
     retry: false,
+    staleTime: REFERENCE_STALE_TIME,
   });
   const workOptionsQuery = trpc.timeEntries.workOptions.useQuery(undefined, {
-    enabled: canReadTimeEntries && isConsultant,
+    enabled: usesWorkOptions,
     retry: false,
-  });
-  const timeEntryQuery = trpc.timeEntries.list.useQuery(
-    { page: 1, pageSize: 100 },
-    { enabled: canReadTimeEntries, retry: false }
-  );
-  const additionalTimeEntryPages = trpc.useQueries(queries => {
-    const pageCount = Math.ceil((timeEntryQuery.data?.total ?? 0) / 100);
-    return Array.from(
-      { length: isConsultant ? Math.max(0, pageCount - 1) : 0 },
-      (_, index) =>
-        queries.timeEntries.list(
-          { page: index + 2, pageSize: 100 },
-          {
-            enabled: canReadTimeEntries && isConsultant,
-            retry: false,
-          }
-        )
-    );
+    staleTime: REFERENCE_STALE_TIME,
   });
   const retainerQuery = trpc.retainers.list.useQuery(undefined, {
     enabled: canReadRetainers,
     retry: false,
+    staleTime: REFERENCE_STALE_TIME,
   });
 
   // Retainer usage queries - fetch for all retainers
@@ -721,22 +759,27 @@ function App() {
   const retainerActivate = trpc.retainers.activate.useMutation();
   const retainerTerminate = trpc.retainers.terminate.useMutation();
 
+  const activeQueries = [
+    ...(canReadConsultants ? [consultantQuery] : []),
+    ...(canReadClients ? [clientQuery] : []),
+    ...(canReadProjects ? [projectQuery] : []),
+    ...(usesWorkOptions ? [workOptionsQuery] : []),
+    ...(canReadRetainers ? [retainerQuery] : []),
+  ];
+
   const refetchBackend = async () => {
-    const refetches: Promise<unknown>[] = [];
-    if (canReadConsultants) refetches.push(consultantQuery.refetch());
-    if (canReadClients && !isConsultant) refetches.push(clientQuery.refetch());
-    if (canReadProjects && !isConsultant)
-      refetches.push(projectQuery.refetch());
-    if (canReadTimeEntries) refetches.push(timeEntryQuery.refetch());
-    if (canReadTimeEntries && isConsultant)
-      refetches.push(workOptionsQuery.refetch());
-    if (canReadRetainers) refetches.push(retainerQuery.refetch());
-    await Promise.all(refetches);
+    await Promise.all(activeQueries.map(query => query.refetch()));
   };
 
   const handleLogout = async () => {
     try {
       await logoutMutation.mutateAsync();
+      await queryClient.cancelQueries();
+      utils.auth.me.setData(undefined, null);
+      queryClient.removeQueries({
+        predicate: ({ queryKey }) =>
+          !Array.isArray(queryKey[0]) || queryKey[0][0] !== "auth" || queryKey[0][1] !== "me",
+      });
     } catch {
       // Silently continue
     } finally {
@@ -749,49 +792,15 @@ function App() {
 
   const backendStatus: BackendStatus = {
     enabled: true,
-    loading:
-      isActiveMember &&
-      ((canReadConsultants && consultantQuery.isLoading) ||
-        (canReadClients && !isConsultant && clientQuery.isLoading) ||
-        (canReadProjects && !isConsultant && projectQuery.isLoading) ||
-        (canReadTimeEntries && isConsultant && workOptionsQuery.isLoading) ||
-        (canReadTimeEntries && timeEntryQuery.isLoading) ||
-        (canReadRetainers && retainerQuery.isLoading)),
-    error:
-      (canReadConsultants ? consultantQuery.error : null) ??
-      (canReadClients && !isConsultant ? clientQuery.error : null) ??
-      (canReadProjects && !isConsultant ? projectQuery.error : null) ??
-      (canReadTimeEntries && isConsultant ? workOptionsQuery.error : null) ??
-      (canReadRetainers ? retainerQuery.error : null) ??
-      (canReadTimeEntries ? timeEntryQuery.error : null),
-    ready:
-      isActiveMember &&
-      (!canReadConsultants || consultantQuery.isSuccess) &&
-      (!canReadClients || isConsultant || clientQuery.isSuccess) &&
-      (!canReadProjects || isConsultant || projectQuery.isSuccess) &&
-      (!canReadTimeEntries || !isConsultant || workOptionsQuery.isSuccess) &&
-      (!canReadTimeEntries || timeEntryQuery.isSuccess) &&
-      (!canReadRetainers || retainerQuery.isSuccess),
+    loading: activeQueries.some(query => query.isLoading),
+    error: activeQueries.find(query => query.error && query.data === undefined)?.error ?? null,
+    ready: isActiveMember && activeQueries.every(query => query.data !== undefined),
   };
 
-  const consultants = backendStatus.ready ? (consultantQuery.data ?? []) : [];
-  const clients = backendStatus.ready
-    ? isConsultant
-      ? (workOptionsQuery.data?.clients ?? [])
-      : (clientQuery.data ?? [])
-    : [];
-  const projects = backendStatus.ready
-    ? isConsultant
-      ? (workOptionsQuery.data?.projects ?? [])
-      : (projectQuery.data ?? [])
-    : [];
-  const timeEntries = backendStatus.ready
-    ? [
-        ...(timeEntryQuery.data?.items ?? []),
-        ...additionalTimeEntryPages.flatMap(page => page.data?.items ?? []),
-      ]
-    : [];
-  const retainers = backendStatus.ready ? (retainerQuery.data ?? []) : [];
+  const consultants = consultantQuery.data ?? [];
+  const clients = (isConsultant ? workOptionsQuery.data?.clients : clientQuery.data) ?? [];
+  const projects = (isConsultant ? workOptionsQuery.data?.projects : projectQuery.data) ?? [];
+  const retainers = retainerQuery.data ?? [];
 
   const handleCreateConsultant = async (values: ConsultantFormValues) => {
     await consultantCreate.mutateAsync(values);
@@ -887,7 +896,7 @@ function App() {
 
   const handleCreateTimeEntry = async (values: TimeEntryFormValues) => {
     const created = await timeEntryCreate.mutateAsync(toApiTimeEntry(values));
-    await timeEntryQuery.refetch();
+    await refreshTimeEntryCaches();
     return created;
   };
 
@@ -899,7 +908,7 @@ function App() {
       id,
       data: toApiTimeEntry(values),
     });
-    await timeEntryQuery.refetch();
+    await refreshTimeEntryCaches();
     return updated;
   };
 
@@ -921,7 +930,7 @@ function App() {
       } else {
         await timeEntryReturn.mutateAsync({ id });
       }
-      await timeEntryQuery.refetch();
+      await refreshTimeEntryCaches();
       return null;
     } catch (error) {
       return error instanceof Error
@@ -929,6 +938,15 @@ function App() {
         : "The time-entry operation failed.";
     }
   };
+
+  const refreshTimeEntryCaches = () => Promise.all([
+    utils.timeEntries.invalidate(undefined, { refetchType: "none" }),
+    utils.organizations.adminOverview.invalidate(undefined, { refetchType: "none" }),
+    utils.projects.budgetSummaries.invalidate(undefined, { refetchType: "none" }),
+    utils.alerts.operational.invalidate(undefined, { refetchType: "none" }),
+    utils.retainers.invalidate(undefined, { refetchType: "none" }),
+    utils.revenue.invalidate(undefined, { refetchType: "none" }),
+  ]);
 
   const toApiRetainer = (values: RetainerFormValues) => ({
     ...values,
@@ -976,11 +994,11 @@ function App() {
               logout: handleLogout,
             }}
           >
+            <Suspense fallback={<main className="app-route-loading" aria-busy="true" role="status"><Loader2 className="spin" size={22} /> Loading page…</main>}>
             <Router
               period={period}
               onPeriodChange={setPeriod}
               consultants={consultants}
-              timeEntries={timeEntries}
               clients={clients}
               projects={projects}
               retainers={retainers}
@@ -1001,6 +1019,7 @@ function App() {
               onTerminateRetainer={handleTerminateRetainer}
               onRetry={refetchBackend}
             />
+            </Suspense>
           </AuthProvider>
         </TooltipProvider>
       </ThemeProvider>

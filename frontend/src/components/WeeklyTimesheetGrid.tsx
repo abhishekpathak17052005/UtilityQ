@@ -618,7 +618,12 @@ export function WeeklyTimesheetGrid({
       </div>
 
       {/* Main Weekly Spreadsheet Matrix */}
-      <div className="weekly-grid-table-wrap">
+      <div
+        className="weekly-grid-table-wrap"
+        role="region"
+        aria-label="Weekly timesheet entries"
+        tabIndex={0}
+      >
         <table className="weekly-grid-table">
           <thead>
             <tr>

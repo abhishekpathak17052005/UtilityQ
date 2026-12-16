@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useLocation, useSearch } from "wouter";
 import {
   Plus,
   Search,
@@ -86,6 +87,9 @@ export default function ClientsProjects({
   onRetry,
 }: ClientsProjectsProps) {
   const { can } = useAuth();
+  const [location, navigate] = useLocation();
+  const search = useSearch();
+  const requestedProject = new URLSearchParams(search).get("project");
   const [activeTab, setActiveTab] = useState<"clients" | "projects">(
     initialTab
   );
@@ -119,6 +123,24 @@ export default function ClientsProjects({
     setStatusFilter("All");
     setSelectedClientId("All");
   }, [initialTab]);
+
+  useEffect(() => {
+    if (requestedProject) {
+      setActiveTab("projects");
+      setSelectedDetail({ kind: "project", id: requestedProject });
+    }
+  }, [requestedProject]);
+
+  const closeDetail = () => {
+    setSelectedDetail(null);
+    if (requestedProject) {
+      const params = new URLSearchParams(search);
+      params.delete("project");
+      navigate(params.size ? `${location}?${params}` : location, {
+        replace: true,
+      });
+    }
+  };
 
   // Client Modal State
   const [clientModalOpen, setClientModalOpen] = useState(false);
@@ -838,7 +860,7 @@ export default function ClientsProjects({
           <div
             className="drawer-scrim"
             onMouseDown={event => {
-              if (event.target === event.currentTarget) setSelectedDetail(null);
+              if (event.target === event.currentTarget) closeDetail();
             }}
           >
             <section
@@ -882,7 +904,7 @@ export default function ClientsProjects({
                 <button
                   type="button"
                   className="button button-quiet"
-                  onClick={() => setSelectedDetail(null)}
+                  onClick={closeDetail}
                   aria-label="Close details"
                 >
                   <X size={18} />
@@ -1128,7 +1150,7 @@ export default function ClientsProjects({
                       className="button button-primary"
                       onClick={() => {
                         openClientModal(clientDetailQuery.data);
-                        setSelectedDetail(null);
+                        closeDetail();
                       }}
                     >
                       Edit client
@@ -1142,7 +1164,7 @@ export default function ClientsProjects({
                       className="button button-primary"
                       onClick={() => {
                         openProjectModal(projectDetailQuery.data);
-                        setSelectedDetail(null);
+                        closeDetail();
                       }}
                     >
                       Edit project
@@ -1151,7 +1173,7 @@ export default function ClientsProjects({
                 <button
                   type="button"
                   className="button button-quiet"
-                  onClick={() => setSelectedDetail(null)}
+                  onClick={closeDetail}
                 >
                   Close
                 </button>

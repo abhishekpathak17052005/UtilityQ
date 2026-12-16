@@ -100,28 +100,19 @@ export default function Reports({
     [entryQuery.data, extraEntryPages]
   );
 
-  const consultantMetricQueries = trpc.useQueries(queries =>
-    consultants.map(consultant =>
-      queries.timeEntries.metrics(
-        { ...range, consultantId: consultant.id },
-        {
-          enabled: canUtilization && reportType === "utilization",
-          retry: false,
-        }
-      )
-    )
+  const metricsQuery = trpc.timeEntries.groupedMetrics.useQuery(
+    {
+      ...range,
+      groupBy: reportType === "projectRevenue" ? "projectId" : "consultantId",
+    },
+    {
+      enabled:
+        (canUtilization && reportType === "utilization") ||
+        (canProjectRevenue && reportType === "projectRevenue"),
+      retry: false,
+    }
   );
-  const projectMetricQueries = trpc.useQueries(queries =>
-    projects.map(project =>
-      queries.timeEntries.metrics(
-        { ...range, projectId: project.id },
-        {
-          enabled: canProjectRevenue && reportType === "projectRevenue",
-          retry: false,
-        }
-      )
-    )
-  );
+  const metricsById = metricsQuery.data?.byId;
 
   const departments = useMemo(
     () => [
@@ -133,11 +124,14 @@ export default function Reports({
   const normalizedQuery = query.trim().toLowerCase();
   const utilizationRows = useMemo(
     () =>
-      consultants.flatMap((consultant, index) => {
-        const metrics = consultantMetricQueries[index]?.data;
+      consultants.flatMap(consultant => {
+        const metrics = metricsById?.[consultant.id];
         const availableHours = availableWorkingHours(consultant, period, range);
-        const utilization = metrics
-          ? utilizationFormula(metrics.approvedBillableHours, availableHours)
+        const utilization = metricsById
+          ? utilizationFormula(
+              metrics?.approvedBillableHours ?? 0,
+              availableHours
+            )
           : null;
         const row = {
           code: consultant.employeeCode,
@@ -158,14 +152,7 @@ export default function Reports({
             .includes(normalizedQuery);
         return matchesDept && matchesSearch ? [row] : [];
       }),
-    [
-      consultants,
-      consultantMetricQueries,
-      period,
-      range,
-      selectedDept,
-      normalizedQuery,
-    ]
+    [consultants, metricsById, period, range, selectedDept, normalizedQuery]
   );
 
   const timeDetailRows = useMemo(
@@ -198,8 +185,8 @@ export default function Reports({
 
   const projectRevenueRows = useMemo(
     () =>
-      projects.flatMap((project, index) => {
-        const metrics = projectMetricQueries[index]?.data;
+      projects.flatMap(project => {
+        const metrics = metricsById?.[project.id];
         const client = clients.find(item => item.id === project.clientId);
         const matchesClient =
           selectedClient === "All" || project.clientId === selectedClient;
@@ -227,7 +214,7 @@ export default function Reports({
           },
         ];
       }),
-    [projects, projectMetricQueries, clients, selectedClient, normalizedQuery]
+    [projects, metricsById, clients, selectedClient, normalizedQuery]
   );
 
   const clientAuditRows = useMemo(
@@ -242,24 +229,20 @@ export default function Reports({
     [clients, normalizedQuery]
   );
 
+  const usesGroupedMetrics =
+    reportType === "utilization" || reportType === "projectRevenue";
   const queryError =
     reportType === "timeDetail"
       ? (entryQuery.error ?? extraEntryPages.find(page => page.error)?.error)
-      : reportType === "utilization"
-        ? consultantMetricQueries.find(result => result.error)?.error
-        : reportType === "projectRevenue"
-          ? projectMetricQueries.find(result => result.error)?.error
-          : null;
+      : usesGroupedMetrics
+        ? metricsQuery.error
+        : null;
   const sourceLoading = backendStatus.loading && reportType !== "timeDetail";
   const queryLoading =
     sourceLoading ||
     (reportType === "timeDetail"
       ? entryQuery.isLoading || extraEntryPages.some(page => page.isLoading)
-      : reportType === "utilization"
-        ? consultantMetricQueries.some(result => result.isLoading)
-        : reportType === "projectRevenue"
-          ? projectMetricQueries.some(result => result.isLoading)
-          : false);
+      : usesGroupedMetrics && metricsQuery.isLoading);
   const pageHasError = Boolean(
     queryError ||
       (backendStatus.error &&
@@ -495,16 +478,11 @@ export default function Reports({
               onClick={() =>
                 queryError
                   ? void (reportType === "timeDetail"
-                      ? entryQuery.refetch()
-                      : reportType === "utilization"
-                        ? Promise.all(
-                            consultantMetricQueries.map(result =>
-                              result.refetch()
-                            )
-                          )
-                        : Promise.all(
-                            projectMetricQueries.map(result => result.refetch())
-                          ))
+                      ? Promise.all([
+                          entryQuery.refetch(),
+                          ...extraEntryPages.map(page => page.refetch()),
+                        ])
+                      : metricsQuery.refetch())
                   : onRetry()
               }
             >
@@ -516,7 +494,7 @@ export default function Reports({
         {availableReports.some(report => report.id === reportType) && (
           <article className="panel report-panel">
             <PanelHeader
-              eyebrow="CSV source: Nexcore API data"
+              eyebrow="CSV source: UtilityQ API data"
               title={currentTitle}
               detail={
                 reportType === "clientAudit"

@@ -67,7 +67,8 @@ export default function Home({
   const firstName = user?.name?.trim().split(/\s+/)[0] || "there";
   const greeting = `Good ${now.getHours() < 12 ? "morning" : now.getHours() < 18 ? "afternoon" : "evening"}, ${firstName}`;
   const range = useMemo(() => periodDateRange(period), [period]);
-  const canViewMetrics = can("metrics.utilization");
+  const isAttendanceWorkspace = user?.role === "consultant";
+  const canViewMetrics = !isAttendanceWorkspace && can("metrics.utilization");
   const canViewFinancials = can("metrics.financial");
   const canViewRetainers = can("clients.read");
   const canReviewExpenses = can("expenses.approve");
@@ -82,39 +83,17 @@ export default function Home({
     [consultants]
   );
 
-  const metricsQuery = trpc.timeEntries.metrics.useQuery(range, {
-    enabled: canViewMetrics,
-    retry: false,
-  });
+  const metricsQuery = trpc.timeEntries.groupedMetrics.useQuery(
+    { ...range, groupBy: "consultantId" },
+    { enabled: canViewMetrics, retry: false }
+  );
+  const metrics = metricsQuery.data?.total;
   const draftEntriesQuery = trpc.timeEntries.list.useQuery(
-    { status: "Draft", page: 1, pageSize: 100 },
+    { status: "Draft", page: 1, pageSize: 1 },
     {
-      enabled: can("time.read"),
+      enabled: !isAttendanceWorkspace && can("time.read"),
       retry: false,
     }
-  );
-  const draftPageCount = Math.ceil((draftEntriesQuery.data?.total ?? 0) / 100);
-  const additionalDraftQueries = trpc.useQueries(queries =>
-    Array.from({ length: Math.max(0, draftPageCount - 1) }, (_, index) =>
-      queries.timeEntries.list(
-        { status: "Draft", page: index + 2, pageSize: 100 },
-        {
-          enabled: can("time.read"),
-          retry: false,
-        }
-      )
-    )
-  );
-  const consultantMetricQueries = trpc.useQueries(queries =>
-    activeConsultants.map(consultant =>
-      queries.timeEntries.metrics(
-        { ...range, consultantId: consultant.id },
-        {
-          enabled: canViewMetrics,
-          retry: false,
-        }
-      )
-    )
   );
   const operationalAlertsQuery = trpc.alerts.operational.useQuery(undefined, {
     enabled: canViewRetainers,
@@ -134,8 +113,6 @@ export default function Home({
   const metricError =
     metricsQuery.error ??
     draftEntriesQuery.error ??
-    additionalDraftQueries.find(query => query.error)?.error ??
-    consultantMetricQueries.find(query => query.error)?.error ??
     (canReviewExpenses ? expenseMetricsQuery.error : undefined);
   const availableHours = useMemo(
     () =>
@@ -147,21 +124,22 @@ export default function Home({
     [activeConsultants, period, range]
   );
   const utilization = utilizationFormula(
-    metricsQuery.data?.approvedBillableHours ?? 0,
+    metrics?.approvedBillableHours ?? 0,
     availableHours
   );
   const consultantUtilization = useMemo(
     () =>
       activeConsultants
-        .map((consultant, index) => {
+        .map(consultant => {
           const approvedBillableHours =
-            consultantMetricQueries[index]?.data?.approvedBillableHours ?? 0;
+            metricsQuery.data?.byId[consultant.id]?.approvedBillableHours ?? 0;
           const consultantAvailableHours = availableWorkingHours(
             consultant,
             period,
             range
           );
           return {
+            id: consultant.id,
             name: consultant.name,
             utilization:
               utilizationFormula(
@@ -173,19 +151,10 @@ export default function Home({
           };
         })
         .sort((a, b) => b.utilization - a.utilization),
-    [activeConsultants, consultantMetricQueries, period, range]
+    [activeConsultants, metricsQuery.data?.byId, period, range]
   );
 
-  const draftEntries = useMemo(
-    () => [
-      ...(draftEntriesQuery.data?.items ?? []),
-      ...additionalDraftQueries.flatMap(query => query.data?.items ?? []),
-    ],
-    [draftEntriesQuery.data, additionalDraftQueries]
-  );
-  // The API has no due date or overdue policy, so report the actual draft count
-  // without deriving an unsupported overdue threshold.
-  const draftCount = draftEntries.length;
+  const draftCount = draftEntriesQuery.data?.total ?? 0;
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -194,8 +163,6 @@ export default function Home({
         onRetry(),
         metricsQuery.refetch(),
         draftEntriesQuery.refetch(),
-        ...additionalDraftQueries.map(query => query.refetch()),
-        ...consultantMetricQueries.map(query => query.refetch()),
         ...(canViewRetainers ? [operationalAlertsQuery.refetch()] : []),
         ...(canReviewExpenses ? [expenseMetricsQuery.refetch()] : []),
         ...(isAdmin ? [organizationAttendanceQuery.refetch()] : []),
@@ -209,11 +176,9 @@ export default function Home({
     backendStatus.loading ||
     metricsQuery.isLoading ||
     draftEntriesQuery.isLoading ||
-    additionalDraftQueries.some(query => query.isLoading) ||
-    consultantMetricQueries.some(query => query.isLoading) ||
     (canReviewExpenses && expenseMetricsQuery.isLoading);
 
-  if (user?.role === "consultant") {
+  if (isAttendanceWorkspace) {
     return (
       <MyWorkspace
         period={period}
@@ -300,7 +265,7 @@ export default function Home({
               </KpiCard>
               <KpiCard
                 label="Billable hours"
-                value={`${formatNumber(metricsQuery.data?.approvedBillableHours ?? 0)} hrs`}
+                value={`${formatNumber(metrics?.approvedBillableHours ?? 0)} hrs`}
                 detail="Approved time entries"
                 icon={<Timer size={17} />}
                 accent="blue"
@@ -322,19 +287,17 @@ export default function Home({
               </KpiCard>
               {canViewFinancials && (
                 <RevenueKpi
-                  amounts={metricsQuery.data?.estimatedRevenueByCurrency ?? {}}
+                  amounts={metrics?.estimatedRevenueByCurrency ?? {}}
                 />
               )}
               {can("billing.approve") && (
                 <KpiCard
                   label="Pending timesheets"
-                  value={formatNumber(metricsQuery.data?.pendingApproval ?? 0)}
+                  value={formatNumber(metrics?.pendingApproval ?? 0)}
                   detail="Submitted entries awaiting review"
                   icon={<AlertTriangle size={17} />}
                   accent={
-                    (metricsQuery.data?.pendingApproval ?? 0) > 0
-                      ? "amber"
-                      : "teal"
+                    (metrics?.pendingApproval ?? 0) > 0 ? "amber" : "teal"
                   }
                 >
                   <div className="kpi-footnote">
@@ -347,13 +310,11 @@ export default function Home({
               {!can("billing.approve") && can("time.read") && (
                 <KpiCard
                   label="Submitted timesheets"
-                  value={formatNumber(metricsQuery.data?.pendingApproval ?? 0)}
+                  value={formatNumber(metrics?.pendingApproval ?? 0)}
                   detail="Awaiting Finance/Admin review"
                   icon={<AlertTriangle size={17} />}
                   accent={
-                    (metricsQuery.data?.pendingApproval ?? 0) > 0
-                      ? "amber"
-                      : "teal"
+                    (metrics?.pendingApproval ?? 0) > 0 ? "amber" : "teal"
                   }
                 >
                   <div className="kpi-footnote">
@@ -407,7 +368,7 @@ export default function Home({
               )}
               <KpiCard
                 label="Non-billable hours"
-                value={`${formatNumber(metricsQuery.data?.approvedNonBillableHours ?? 0)} hrs`}
+                value={`${formatNumber(metrics?.approvedNonBillableHours ?? 0)} hrs`}
                 detail="Approved non-billable time"
                 icon={<Clock3 size={17} />}
                 accent="navy"
@@ -435,8 +396,8 @@ export default function Home({
                   title="Billable vs non-billable hours"
                   detail="Hours approved in the selected period"
                 />
-                {(metricsQuery.data?.approvedBillableHours ?? 0) +
-                  (metricsQuery.data?.approvedNonBillableHours ?? 0) ===
+                {(metrics?.approvedBillableHours ?? 0) +
+                  (metrics?.approvedNonBillableHours ?? 0) ===
                 0 ? (
                   <EmptyState
                     title="No approved time entries"
@@ -446,17 +407,16 @@ export default function Home({
                   <div
                     className="overview-chart"
                     role="img"
-                    aria-label={`Approved billable hours: ${metricsQuery.data?.approvedBillableHours ?? 0}; approved non-billable hours: ${metricsQuery.data?.approvedNonBillableHours ?? 0}`}
+                    aria-label={`Approved billable hours: ${metrics?.approvedBillableHours ?? 0}; approved non-billable hours: ${metrics?.approvedNonBillableHours ?? 0}`}
                   >
                     <ResponsiveContainer width="100%" height={250}>
                       <BarChart
                         data={[
                           {
                             name: "Approved hours",
-                            Billable:
-                              metricsQuery.data?.approvedBillableHours ?? 0,
+                            Billable: metrics?.approvedBillableHours ?? 0,
                             "Non-billable":
-                              metricsQuery.data?.approvedNonBillableHours ?? 0,
+                              metrics?.approvedNonBillableHours ?? 0,
                           },
                         ]}
                         margin={{ top: 12, right: 12, bottom: 4, left: 0 }}
@@ -517,7 +477,7 @@ export default function Home({
                         <article
                           className={`utilization-heatmap-cell ${consultant.utilization > 100 ? "is-over-capacity" : ""}`}
                           role="listitem"
-                          key={consultant.name}
+                          key={consultant.id}
                           style={
                             {
                               backgroundColor: `rgba(16, 185, 129, ${0.035 + intensity * 0.12})`,
@@ -567,7 +527,7 @@ export default function Home({
                     }
                   />
                   <OperationSummary
-                    count={metricsQuery.data?.pendingApproval ?? 0}
+                    count={metrics?.pendingApproval ?? 0}
                     unit="submitted entries"
                     empty="No submitted time entries are awaiting review."
                   />
@@ -650,7 +610,7 @@ export default function Home({
                   {consultantUtilization.map(consultant => (
                     <div
                       className="overview-consultant-row"
-                      key={consultant.name}
+                      key={consultant.id}
                     >
                       <strong>{consultant.name}</strong>
                       <span>

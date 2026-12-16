@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearch } from "wouter";
 import {
   Shield,
   Sliders,
@@ -15,9 +16,10 @@ import {
   Pencil,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { BackendState } from "@/components/BackendState";
 import { ProfileSecurityCard } from "@/components/settings/ProfileSecurityCard";
 import { PanelHeader, StatusBadge } from "@/components/DashboardPrimitives";
-import { useAuth } from "@/contexts/AuthContext";
+import { permissionsForRole, useAuth } from "@/contexts/AuthContext";
 import { trpc, type RouterOutputs } from "@/lib/trpc";
 import type {
   Consultant,
@@ -42,12 +44,20 @@ export default function Settings({
   consultants,
 }: SettingsProps) {
   const { user } = useAuth();
+  const section = new URLSearchParams(useSearch()).get("section");
   const [prefCurrency, setPrefCurrency] = useState("USD");
   const [prefPeriod, setPrefPeriod] = useState<ReportingPeriod>(period);
   const [targetUtilization, setTargetUtilization] = useState(75);
   const [savedMsg, setSavedMsg] = useState(false);
   // Admin user management state
   const isAdmin = user?.role === "admin" || user?.role === "superadmin";
+  useEffect(() => {
+    if (section && isAdmin) {
+      const target = document.getElementById(section);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "start" });
+    }
+  }, [section, isAdmin]);
   const usersQuery = trpc.users.list.useQuery(undefined, { enabled: isAdmin });
   const setRoleMutation = trpc.users.setRole.useMutation();
   const setStatusMutation = trpc.users.setStatus.useMutation();
@@ -123,59 +133,10 @@ export default function Settings({
   const [newUserRole, setNewUserRole] =
     useState<AssignableOrgRole>("consultant");
   const [newUserConsultantId, setNewUserConsultantId] = useState<string>("");
+  const linkedConsultantIds = new Set(usersQuery.data?.map(user => user.consultantId));
+  const availableConsultants = consultants.filter(consultant => !linkedConsultantIds.has(consultant.id));
 
-  const permissions =
-    user?.role === "admin" || user?.role === "superadmin"
-      ? [
-          "consultants.read",
-          "consultants.manage",
-          "clients.read",
-          "clients.manage",
-          "projects.read",
-          "projects.manage",
-          "time.read",
-          "time.write",
-          "time.submit",
-          "time.approve",
-          "metrics.utilization",
-          "metrics.financial",
-          "users.manage",
-          ...(user?.role === "superadmin" ? ["platform.manage"] : []),
-        ]
-      : user?.role === "manager"
-        ? [
-            "consultants.read",
-            "consultants.manage",
-            "clients.read",
-            "clients.manage",
-            "projects.read",
-            "projects.manage",
-            "time.read",
-            "time.write",
-            "time.submit",
-            "time.approve",
-            "metrics.utilization",
-          ]
-        : user?.role === "finance"
-          ? [
-              "consultants.read",
-              "clients.read",
-              "clients.manage",
-              "projects.read",
-              "projects.manage",
-              "time.read",
-              "metrics.utilization",
-              "metrics.financial",
-            ]
-          : user?.role === "consultant"
-            ? [
-                "consultants.read",
-                "time.read",
-                "time.write",
-                "time.submit",
-                "metrics.utilization",
-              ]
-            : [];
+  const permissions = permissionsForRole(user?.role);
 
   const handleSavePreferences = (e: React.FormEvent) => {
     e.preventDefault();
@@ -488,7 +449,7 @@ export default function Settings({
           </article>
 
           {/* Organization Info */}
-          <article className="panel settings-card">
+          <article id="organization-profile" tabIndex={-1} className="panel settings-card admin-section-target">
             <div
               style={{
                 display: "flex",
@@ -717,7 +678,9 @@ export default function Settings({
           <>
             {/* Join Requests Review Panel */}
             <article
-              className="panel settings-join-requests-panel"
+              id="join-requests"
+              tabIndex={-1}
+              className="panel settings-join-requests-panel admin-section-target"
               style={{ marginBottom: "24px" }}
             >
               <PanelHeader
@@ -816,7 +779,9 @@ export default function Settings({
 
               {/* Tab Content */}
               <div style={{ overflowX: "auto", padding: "16px 20px" }}>
-                {requestsTab === "pending" ? (
+                {requestsQuery.isLoading ? <BackendState loading /> : requestsQuery.isError ? (
+                  <BackendState title="Join requests unavailable" error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} />
+                ) : requestsTab === "pending" ? (
                   <table
                     className="data-table"
                     style={{ width: "100%", fontSize: "13px" }}
@@ -918,7 +883,7 @@ export default function Settings({
                                       <option value="">
                                         Link consultant record...
                                       </option>
-                                      {consultants.map(c => (
+                                      {availableConsultants.map(c => (
                                         <option key={c.id} value={c.id}>
                                           {c.name}
                                         </option>
@@ -1246,7 +1211,7 @@ export default function Settings({
 
         {/* Administrative User Role Management (Admin-only) */}
         {isAdmin && (
-          <article className="panel settings-user-admin-panel">
+          <article id="user-accounts" tabIndex={-1} className="panel settings-user-admin-panel admin-section-target">
             <PanelHeader
               eyebrow="Administrative Control"
               title="User & Role Management"
@@ -1501,7 +1466,7 @@ export default function Settings({
                         required
                       >
                         <option value="">Select consultant...</option>
-                        {consultants.map(c => (
+                        {availableConsultants.map(c => (
                           <option key={c.id} value={c.id}>
                             {c.name}
                           </option>
@@ -1531,7 +1496,9 @@ export default function Settings({
               </div>
             )}
 
-            <div className="table-scroll user-management-table-scroll">
+            {usersQuery.isLoading ? <BackendState loading /> : usersQuery.isError ? (
+              <BackendState title="User accounts unavailable" error={usersQuery.error} onRetry={() => void usersQuery.refetch()} />
+            ) : <div className="table-scroll user-management-table-scroll">
               <table className="user-management-table">
                 <thead>
                   <tr>
@@ -1653,7 +1620,7 @@ export default function Settings({
                                   }
                                 >
                                   <option value="">Select consultant...</option>
-                                  {consultants.map(c => (
+                                  {consultants.filter(c => c.id === u.consultantId || !linkedConsultantIds.has(c.id)).map(c => (
                                     <option key={c.id} value={c.id}>
                                       {c.name}
                                     </option>
@@ -1743,7 +1710,7 @@ export default function Settings({
                   )}
                 </tbody>
               </table>
-            </div>
+            </div>}
           </article>
         )}
       </div>

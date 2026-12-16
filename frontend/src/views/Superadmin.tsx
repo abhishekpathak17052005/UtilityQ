@@ -101,6 +101,7 @@ export default function Superadmin({
   const [newUserPassword, setNewUserPassword] = useState("");
   const [newUserRole, setNewUserRole] = useState<UserRole>("admin");
   const [newUserOrgId, setNewUserOrgId] = useState("");
+  const [newUserConsultantId, setNewUserConsultantId] = useState("");
 
   // Edit User Modal
   const [editingUser, setEditingUser] = useState<{
@@ -109,6 +110,7 @@ export default function Superadmin({
     email: string;
     role: UserRole;
     organizationId: string;
+    consultantId: string;
     status: "active" | "disabled";
   } | null>(null);
 
@@ -190,6 +192,7 @@ export default function Superadmin({
       setNewUserPassword("");
       setNewUserRole("admin");
       setNewUserOrgId("");
+      setNewUserConsultantId("");
       await utils.platform.invalidate();
     },
     onError: err => {
@@ -241,15 +244,14 @@ export default function Superadmin({
       .join(" · ");
   }, [totals]);
 
-  const handleInspectOrg = async (orgId: string) => {
+  const handleInspectOrg = (orgId: string) => {
     setScopedOrgId(orgId);
-    await utils.invalidate();
     setLocation("/");
   };
 
-  const handleClearScope = async () => {
+  const handleClearScope = () => {
     setScopedOrgId(null);
-    await utils.invalidate();
+    setLocation("/");
     toast.success("Switched to All Organizations global view.");
   };
 
@@ -277,6 +279,7 @@ export default function Superadmin({
       role: newUserRole,
       organizationId:
         newUserRole === "superadmin" ? null : newUserOrgId || null,
+      consultantId: newUserRole === "consultant" ? newUserConsultantId : null,
     });
   };
 
@@ -291,6 +294,10 @@ export default function Superadmin({
         editingUser.role === "superadmin"
           ? null
           : editingUser.organizationId || null,
+      consultantId:
+        editingUser.role === "consultant"
+          ? editingUser.consultantId
+          : undefined,
     });
   };
 
@@ -298,11 +305,11 @@ export default function Superadmin({
     <AppShell period={period} onPeriodChange={onPeriodChange}>
       <div className="page-header">
         <div>
-          <span className="eyebrow">NEXCORE PLATFORM SUPERADMIN</span>
+          <span className="eyebrow">UtilityQ platform</span>
           <h1>Platform Control Center</h1>
           <p className="page-subtitle">
             Monitor and administer every organization, consultant roster, live
-            attendance session, and ERP user across the entire Nexcore platform.
+            attendance session, and ERP user across the platform.
           </p>
         </div>
         <div
@@ -951,6 +958,7 @@ export default function Superadmin({
                                 email: u.email ?? "",
                                 role: u.role,
                                 organizationId: u.organizationId ?? "",
+                                consultantId: u.consultantId ?? "",
                                 status: u.status ?? "active",
                               })
                             }
@@ -1151,15 +1159,20 @@ export default function Superadmin({
                   <option value="admin">admin</option>
                   <option value="manager">manager</option>
                   <option value="finance">finance</option>
+                  <option value="consultant">consultant</option>
                   <option value="user">user</option>
                 </select>
               </label>
               {newUserRole !== "superadmin" && (
                 <label>
-                  <span>Organization (optional)</span>
+                  <span>Organization</span>
                   <select
                     value={newUserOrgId}
-                    onChange={e => setNewUserOrgId(e.target.value)}
+                    onChange={e => {
+                      setNewUserOrgId(e.target.value);
+                      setNewUserConsultantId("");
+                    }}
+                    required={newUserRole === "consultant"}
                   >
                     <option value="">Unassigned</option>
                     {organizations.map(org => (
@@ -1169,6 +1182,13 @@ export default function Superadmin({
                     ))}
                   </select>
                 </label>
+              )}
+              {newUserRole === "consultant" && (
+                <ConsultantAssignmentSelect
+                  organizationId={newUserOrgId}
+                  value={newUserConsultantId}
+                  onChange={setNewUserConsultantId}
+                />
               )}
               <div className="modal-actions">
                 <button
@@ -1238,10 +1258,15 @@ export default function Superadmin({
                     onChange={e =>
                       setEditingUser(prev =>
                         prev
-                          ? { ...prev, organizationId: e.target.value }
+                          ? {
+                              ...prev,
+                              organizationId: e.target.value,
+                              consultantId: "",
+                            }
                           : prev
                       )
                     }
+                    required={editingUser.role === "consultant"}
                   >
                     <option value="">Unassigned</option>
                     {organizations.map(org => (
@@ -1251,6 +1276,18 @@ export default function Superadmin({
                     ))}
                   </select>
                 </label>
+              )}
+              {editingUser.role === "consultant" && (
+                <ConsultantAssignmentSelect
+                  organizationId={editingUser.organizationId}
+                  userId={editingUser.id}
+                  value={editingUser.consultantId}
+                  onChange={consultantId =>
+                    setEditingUser(
+                      current => current && { ...current, consultantId }
+                    )
+                  }
+                />
               )}
               <label>
                 <span>Account Status</span>
@@ -1292,5 +1329,49 @@ export default function Superadmin({
         </div>
       )}
     </AppShell>
+  );
+}
+
+function ConsultantAssignmentSelect({
+  organizationId,
+  userId,
+  value,
+  onChange,
+}: {
+  organizationId: string;
+  userId?: string;
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const profiles = trpc.platform.consultants.useQuery(
+    { organizationId },
+    { enabled: Boolean(organizationId), retry: false }
+  );
+  const available =
+    profiles.data?.filter(
+      profile => !profile.assignedUserId || profile.assignedUserId === userId
+    ) ?? [];
+  let placeholder = "Choose a consultant profile";
+  if (!organizationId) placeholder = "Choose an organization first";
+  else if (profiles.isLoading) placeholder = "Loading consultant profiles…";
+  else if (profiles.isError) placeholder = "Consultant profiles unavailable";
+  else if (!available.length) placeholder = "No unlinked consultant profiles";
+
+  return (
+    <label>
+      <span>Consultant profile</span>
+      <select
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        required
+      >
+        <option value="">{placeholder}</option>
+        {available.map(profile => (
+          <option key={profile.id} value={profile.id}>
+            {profile.fullName} ({profile.employeeCode})
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

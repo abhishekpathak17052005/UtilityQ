@@ -210,7 +210,12 @@ export function ConsultantBillableHeatmap({
           No consultant records are available for this organization.
         </div>
       ) : (
-        <div className="consultant-heatmap-table-wrap">
+        <div
+          className="consultant-heatmap-table-wrap table-scroll"
+          role="region"
+          aria-label="Daily consultant billable hours"
+          tabIndex={0}
+        >
           <table className="consultant-heatmap-table">
             <thead>
               <tr>
