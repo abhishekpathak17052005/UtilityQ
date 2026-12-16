@@ -7821,31 +7821,6 @@ body {
   }
 }
 
-/* Light motion gives every route a consistent, responsive feel. */
-@keyframes route-enter {
-  from {
-    opacity: 0;
-    transform: translateY(9px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes card-enter {
-  from {
-    opacity: 0;
-    transform: translateY(12px) scale(.992);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 @keyframes soft-glow {
 
   0%,
@@ -7856,60 +7831,6 @@ body {
   50% {
     box-shadow: 0 0 0 4px rgba(16, 185, 129, .08);
   }
-}
-
-.content-area>* {
-  animation: route-enter .42s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.landing-container,
-.onboarding-page,
-.pending-membership-page {
-  animation: route-enter .48s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.dashboard-page .page-heading-row {
-  animation: card-enter .42s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.dashboard-page .kpi-grid>*,
-.dashboard-page .directory-summary>*,
-.dashboard-page .overview-analytics-grid>*,
-.dashboard-page .overview-operations>*,
-.dashboard-page .revenue-breakdown-grid>* {
-  animation: card-enter .46s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.dashboard-page .kpi-grid> :nth-child(2),
-.dashboard-page .directory-summary> :nth-child(2),
-.dashboard-page .overview-analytics-grid> :nth-child(2) {
-  animation-delay: 55ms;
-}
-
-.dashboard-page .kpi-grid> :nth-child(3),
-.dashboard-page .overview-operations> :nth-child(2),
-.dashboard-page .revenue-breakdown-grid> :nth-child(2) {
-  animation-delay: 100ms;
-}
-
-.dashboard-page .kpi-grid> :nth-child(4),
-.dashboard-page .overview-operations> :nth-child(3) {
-  animation-delay: 145ms;
-}
-
-.dashboard-page .kpi-grid> :nth-child(5) {
-  animation-delay: 190ms;
-}
-
-.dashboard-page .kpi-grid> :nth-child(6) {
-  animation-delay: 235ms;
-}
-
-.dashboard-page>.panel,
-.dashboard-page>section.panel,
-.dashboard-page .directory-panel,
-.dashboard-page .revenue-audit-panel {
-  animation: card-enter .48s cubic-bezier(.2, .7, .25, 1) both;
 }
 
 .panel,
@@ -8827,293 +8748,6 @@ textarea {
   }
 }
 
-/* Animate individual cards consistently, including cards outside the overview grid. */
-.dashboard-page :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .report-panel, .retainer-panel, .module-roadmap > *),
-.landing-container :is(.feature-box, .stat-card, .auth-modal-card) {
-  animation: card-enter .5s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-:is(.kpi-grid, .settings-grid, .alert-summary-grid, .directory-summary, .overview-operations, .overview-analytics-grid, .revenue-breakdown-grid, .module-roadmap, .feature-grid, .stats-grid)> :nth-child(1) {
-  animation-delay: 0ms;
-}
-
-:is(.kpi-grid, .settings-grid, .alert-summary-grid, .directory-summary, .overview-operations, .overview-analytics-grid, .revenue-breakdown-grid, .module-roadmap, .feature-grid, .stats-grid)> :nth-child(2) {
-  animation-delay: 65ms;
-}
-
-:is(.kpi-grid, .settings-grid, .alert-summary-grid, .directory-summary, .overview-operations, .overview-analytics-grid, .revenue-breakdown-grid, .module-roadmap, .feature-grid, .stats-grid)> :nth-child(3) {
-  animation-delay: 120ms;
-}
-
-:is(.kpi-grid, .settings-grid, .alert-summary-grid, .directory-summary, .overview-operations, .overview-analytics-grid, .revenue-breakdown-grid, .module-roadmap, .feature-grid, .stats-grid)> :nth-child(4) {
-  animation-delay: 175ms;
-}
-
-:is(.kpi-grid, .settings-grid, .alert-summary-grid, .directory-summary, .overview-operations, .overview-analytics-grid, .revenue-breakdown-grid, .module-roadmap, .feature-grid, .stats-grid)> :nth-child(n+5) {
-  animation-delay: 220ms;
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-
-  .dashboard-page :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .report-panel, .retainer-panel),
-  .landing-container :is(.feature-box, .stat-card) {
-    transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
-  }
-
-  .dashboard-page :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .report-panel, .retainer-panel):hover,
-  .landing-container :is(.feature-box, .stat-card):hover {
-    transform: translateY(-3px);
-    box-shadow: 0 14px 28px rgba(8, 65, 44, .1);
-  }
-}
-
-@keyframes glass-card-open {
-  0% {
-    opacity: 0;
-    transform: translateY(14px) scale(.97);
-    filter: blur(9px);
-    backdrop-filter: blur(14px);
-  }
-
-  68% {
-    opacity: .92;
-    filter: blur(1px);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
-    backdrop-filter: blur(0);
-  }
-}
-
-@keyframes kpi-number-pop {
-  0% {
-    opacity: 0;
-    transform: translateY(12px) scale(.72);
-    filter: blur(4px);
-  }
-
-  68% {
-    opacity: 1;
-    transform: translateY(-2px) scale(1.08);
-    filter: blur(0);
-  }
-
-  84% {
-    transform: translateY(1px) scale(.98);
-  }
-
-  100% {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.dashboard-page .kpi-grid>* {
-  animation-name: glass-card-open;
-  animation-duration: .5s;
-}
-
-.dashboard-page .kpi-card .kpi-value {
-  opacity: 0;
-  animation: kpi-number-pop .42s cubic-bezier(.2, .8, .25, 1) .54s both;
-}
-
-.dashboard-page .kpi-grid> :nth-child(2) .kpi-value {
-  animation-delay: .595s;
-}
-
-.dashboard-page .kpi-grid> :nth-child(3) .kpi-value {
-  animation-delay: .64s;
-}
-
-.dashboard-page .kpi-grid> :nth-child(4) .kpi-value {
-  animation-delay: .685s;
-}
-
-.dashboard-page .kpi-grid> :nth-child(5) .kpi-value {
-  animation-delay: .73s;
-}
-
-.dashboard-page .kpi-grid> :nth-child(6) .kpi-value {
-  animation-delay: .775s;
-}
-
-/* Extend the same glass-to-content sequence across all routes and common UI regions. */
-@keyframes nav-link-enter {
-  from {
-    opacity: 0;
-    transform: translateX(-10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes table-row-enter {
-  from {
-    opacity: 0;
-    transform: translateY(7px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.topbar {
-  animation: route-enter .38s ease-out both;
-}
-
-.sidebar-top,
-.workspace-presence-card {
-  animation: card-enter .45s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.sidebar-nav .nav-item {
-  animation: nav-link-enter .34s ease-out both;
-}
-
-.sidebar-nav .nav-item:nth-of-type(2) {
-  animation-delay: 35ms;
-}
-
-.sidebar-nav .nav-item:nth-of-type(3) {
-  animation-delay: 70ms;
-}
-
-.sidebar-nav .nav-item:nth-of-type(4) {
-  animation-delay: 105ms;
-}
-
-.sidebar-nav .nav-item:nth-of-type(5) {
-  animation-delay: 140ms;
-}
-
-.sidebar-nav .nav-item:nth-of-type(6) {
-  animation-delay: 175ms;
-}
-
-.sidebar-nav .nav-item:nth-of-type(7) {
-  animation-delay: 210ms;
-}
-
-.sidebar-nav .nav-item:nth-of-type(8) {
-  animation-delay: 245ms;
-}
-
-.content-area .dashboard-page :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .retainer-panel, .report-panel, .form-section, .backend-state, .module-hero, .module-roadmap),
-.landing-container :is(.feature-box, .stat-card, .auth-modal-card, .module-hero, .module-roadmap) {
-  animation: glass-card-open .52s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.content-area .dashboard-page .kpi-grid> :nth-child(2),
-.content-area .dashboard-page .settings-grid> :nth-child(2),
-.content-area .dashboard-page .alert-summary-grid> :nth-child(2),
-.content-area .dashboard-page .overview-operations> :nth-child(2),
-.content-area .dashboard-page .overview-analytics-grid> :nth-child(2),
-.content-area .dashboard-page .revenue-breakdown-grid> :nth-child(2) {
-  animation-delay: 65ms;
-}
-
-.content-area .dashboard-page .kpi-grid> :nth-child(3),
-.content-area .dashboard-page .settings-grid> :nth-child(3),
-.content-area .dashboard-page .alert-summary-grid> :nth-child(3),
-.content-area .dashboard-page .overview-operations> :nth-child(3) {
-  animation-delay: 120ms;
-}
-
-.content-area .dashboard-page .kpi-grid> :nth-child(4),
-.content-area .dashboard-page .settings-grid> :nth-child(4) {
-  animation-delay: 175ms;
-}
-
-.content-area .dashboard-page .kpi-grid> :nth-child(n+5) {
-  animation-delay: 220ms;
-}
-
-.time-entry-table tbody tr,
-.report-panel tbody tr,
-.directory-table tbody tr,
-.revenue-audit-panel tbody tr {
-  animation: table-row-enter .36s ease-out both;
-}
-
-.time-entry-table tbody tr:nth-child(2),
-.report-panel tbody tr:nth-child(2),
-.directory-table tbody tr:nth-child(2),
-.revenue-audit-panel tbody tr:nth-child(2) {
-  animation-delay: 45ms;
-}
-
-.time-entry-table tbody tr:nth-child(3),
-.report-panel tbody tr:nth-child(3),
-.directory-table tbody tr:nth-child(3),
-.revenue-audit-panel tbody tr:nth-child(3) {
-  animation-delay: 90ms;
-}
-
-.time-entry-table tbody tr:nth-child(4),
-.report-panel tbody tr:nth-child(4),
-.directory-table tbody tr:nth-child(4),
-.revenue-audit-panel tbody tr:nth-child(4) {
-  animation-delay: 135ms;
-}
-
-.time-entry-table tbody tr:nth-child(n+5),
-.report-panel tbody tr:nth-child(n+5),
-.directory-table tbody tr:nth-child(n+5),
-.revenue-audit-panel tbody tr:nth-child(n+5) {
-  animation-delay: 180ms;
-}
-
-.content-area :is(.detail-drawer, .floating-menu, .notification-menu, .profile-menu, .period-menu, .toast, .drawer-scrim > aside) {
-  animation: glass-card-open .32s cubic-bezier(.2, .7, .25, 1) both;
-}
-
-.content-area :is(.directory-summary-item > strong, .alert-summary-card > strong, .overview-operation-summary > strong, .utilization-heatmap-heading > b, .drawer-metrics strong),
-.landing-container :is(.stat-number, .hero-stat-value) {
-  animation: kpi-number-pop .42s cubic-bezier(.2, .8, .25, 1) .54s both;
-}
-
-.content-area :is(.page-heading-row, .directory-panel-header, .revenue-audit-header, .table-panel-header) {
-  animation: route-enter .4s ease-out both;
-}
-
-.content-area :is(.form-field, .form-section-heading, .table-toolbar, .time-toolbar, .directory-toolbar, .pagination-controls) {
-  animation: route-enter .4s ease-out both;
-}
-
-@media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  .sidebar-nav .nav-item:hover {
-    transform: translateX(3px);
-  }
-
-  .content-area :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .retainer-panel, .report-panel, .form-section):hover {
-    transform: translateY(-2px);
-  }
-}
-
-.content-area :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .retainer-panel, .report-panel, .form-section, .backend-state, .module-hero, .module-roadmap > *, .time-entry-table tbody tr, .directory-table tbody tr, .report-panel tbody tr, .revenue-audit-panel tbody tr, .kpi-value, .directory-summary-item > strong, .alert-summary-card > strong, .overview-operation-summary > strong, .utilization-heatmap-heading > b, .drawer-metrics strong) {
-  opacity: 0;
-  animation-play-state: paused !important;
-}
-
-.content-area :is(.panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .retainer-panel, .report-panel, .form-section, .backend-state, .module-hero, .module-roadmap > *, .time-entry-table tbody tr, .directory-table tbody tr, .report-panel tbody tr, .revenue-audit-panel tbody tr, .kpi-value, .directory-summary-item > strong, .alert-summary-card > strong, .overview-operation-summary > strong, .utilization-heatmap-heading > b, .drawer-metrics strong).is-scroll-visible {
-  opacity: 1;
-  animation-play-state: running !important;
-}
-
-.landing-container :is(.feature-box, .stat-card, .module-hero, .module-roadmap > *) {
-  opacity: 1 !important;
-  animation-play-state: running !important;
-}
-
 .auth-modal-overlay>.auth-modal-card {
   display: block !important;
   visibility: visible !important;
@@ -9123,21 +8757,6 @@ textarea {
   filter: none !important;
   animation: none !important;
 }
-
-@keyframes landing-page-fade-in {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
-}
-
-.landing-container {
-  animation: landing-page-fade-in .48s ease-out both;
-}
-
 
 /* ========================================
    CHART ANIMATIONS
@@ -9336,7 +8955,7 @@ textarea {
 
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -9405,7 +9024,7 @@ textarea {
 
   to {
     opacity: 1;
-    transform: translateX(0);
+    transform: none;
   }
 }
 
@@ -9454,7 +9073,7 @@ textarea {
 
 /* Panel Entrance Animation */
 .panel {
-  animation: panel-fade-in 0.5s ease-out;
+  animation: panel-fade-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes panel-fade-in {
@@ -9465,8 +9084,461 @@ textarea {
 
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
   }
+}
+
+/* ========================================
+   ALL-PAGE ROUTE & COMPONENT ANIMATIONS
+   Consistent motion across every view
+   ======================================== */
+
+@keyframes page-stage-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes hero-banner-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.992);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes modal-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes menu-slide-down {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Page transitions across AppShell routes and standalone pages */
+.page-transition-stage,
+.landing-container,
+.onboarding-page,
+.pending-membership-page,
+.public-info-page,
+.not-found-card {
+  animation: page-stage-enter 0.36s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+/* Top page headings & hero banners across all pages */
+.page-heading-row,
+.page-header,
+.module-hero,
+.membership-page-header,
+.landing-hero-copy {
+  animation: hero-banner-in 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.eyebrow-dot {
+  animation: presence-live-pulse 2s ease-in-out infinite;
+}
+
+/* Summary / KPI card grids across all pages */
+.kpi-card,
+.stat-card,
+.alert-summary-card,
+.directory-summary-item,
+.admin-kpis > *,
+.hero-stats-grid > *,
+.landing-preview-metrics > *,
+.module-roadmap > *,
+.feature-box {
+  animation: kpi-fade-slide 0.44s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.alert-summary-grid > *:nth-child(1),
+.directory-summary > *:nth-child(1),
+.admin-kpis > *:nth-child(1),
+.hero-stats-grid > *:nth-child(1),
+.landing-preview-metrics > *:nth-child(1),
+.module-roadmap > *:nth-child(1) {
+  animation-delay: 0.04s;
+}
+
+.alert-summary-grid > *:nth-child(2),
+.directory-summary > *:nth-child(2),
+.admin-kpis > *:nth-child(2),
+.hero-stats-grid > *:nth-child(2),
+.landing-preview-metrics > *:nth-child(2),
+.module-roadmap > *:nth-child(2) {
+  animation-delay: 0.08s;
+}
+
+.alert-summary-grid > *:nth-child(3),
+.directory-summary > *:nth-child(3),
+.admin-kpis > *:nth-child(3),
+.hero-stats-grid > *:nth-child(3),
+.landing-preview-metrics > *:nth-child(3),
+.module-roadmap > *:nth-child(3) {
+  animation-delay: 0.12s;
+}
+
+.alert-summary-grid > *:nth-child(4),
+.directory-summary > *:nth-child(4),
+.admin-kpis > *:nth-child(4),
+.hero-stats-grid > *:nth-child(4),
+.landing-preview-metrics > *:nth-child(4),
+.module-roadmap > *:nth-child(4) {
+  animation-delay: 0.16s;
+}
+
+.alert-summary-grid > *:nth-child(5),
+.directory-summary > *:nth-child(5),
+.module-roadmap > *:nth-child(5) {
+  animation-delay: 0.2s;
+}
+
+.alert-summary-grid > *:nth-child(6),
+.directory-summary > *:nth-child(6),
+.module-roadmap > *:nth-child(6) {
+  animation-delay: 0.24s;
+}
+
+/* Panels & section cards across every view */
+.directory-panel,
+.retainer-panel,
+.retainer-alert-panel,
+.report-panel,
+.settings-card,
+.alert-center-panel,
+.revenue-disclosure-panel,
+.revenue-breakdown-panel,
+.revenue-audit-panel,
+.utilization-table-panel,
+.utilization-heatmap-card,
+.admin-projects,
+.admin-controls,
+.weekly-grid-container,
+.onboarding-card,
+.floating-nav-card,
+.landing-preview,
+.form-section,
+.backend-state {
+  animation: panel-fade-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.landing-container section {
+  animation: panel-fade-in 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.dashboard-page > *:nth-child(2),
+.settings-grid > *:nth-child(1),
+.revenue-breakdown-grid > *:nth-child(1) {
+  animation-delay: 0.04s;
+}
+
+.dashboard-page > *:nth-child(3),
+.settings-grid > *:nth-child(2),
+.revenue-breakdown-grid > *:nth-child(2) {
+  animation-delay: 0.09s;
+}
+
+.dashboard-page > *:nth-child(4),
+.settings-grid > *:nth-child(3) {
+  animation-delay: 0.14s;
+}
+
+.dashboard-page > *:nth-child(5),
+.settings-grid > *:nth-child(4) {
+  animation-delay: 0.18s;
+}
+
+/* Table rows, weekly timesheet rows & alert rows across all pages */
+.directory-table tbody tr,
+.client-directory-table tbody tr,
+.project-directory-table tbody tr,
+.time-entry-table tbody tr,
+.utilization-table tbody tr,
+.revenue-breakdown-panel tbody tr,
+.revenue-audit-panel tbody tr,
+.report-panel tbody tr,
+.retainer-panel tbody tr,
+.admin-projects tbody tr,
+.weekly-grid-table tbody tr.weekly-row,
+.alert-center-list > li {
+  animation: row-slide-in 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+  transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.directory-table tbody tr:nth-child(1),
+.client-directory-table tbody tr:nth-child(1),
+.project-directory-table tbody tr:nth-child(1),
+.time-entry-table tbody tr:nth-child(1),
+.utilization-table tbody tr:nth-child(1),
+.revenue-breakdown-panel tbody tr:nth-child(1),
+.revenue-audit-panel tbody tr:nth-child(1),
+.report-panel tbody tr:nth-child(1),
+.retainer-panel tbody tr:nth-child(1),
+.admin-projects tbody tr:nth-child(1),
+.weekly-grid-table tbody tr.weekly-row:nth-child(1),
+.alert-center-list > li:nth-child(1) {
+  animation-delay: 0.025s;
+}
+
+.directory-table tbody tr:nth-child(2),
+.client-directory-table tbody tr:nth-child(2),
+.project-directory-table tbody tr:nth-child(2),
+.time-entry-table tbody tr:nth-child(2),
+.utilization-table tbody tr:nth-child(2),
+.revenue-breakdown-panel tbody tr:nth-child(2),
+.revenue-audit-panel tbody tr:nth-child(2),
+.report-panel tbody tr:nth-child(2),
+.retainer-panel tbody tr:nth-child(2),
+.admin-projects tbody tr:nth-child(2),
+.weekly-grid-table tbody tr.weekly-row:nth-child(2),
+.alert-center-list > li:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.directory-table tbody tr:nth-child(3),
+.client-directory-table tbody tr:nth-child(3),
+.project-directory-table tbody tr:nth-child(3),
+.time-entry-table tbody tr:nth-child(3),
+.utilization-table tbody tr:nth-child(3),
+.revenue-breakdown-panel tbody tr:nth-child(3),
+.revenue-audit-panel tbody tr:nth-child(3),
+.report-panel tbody tr:nth-child(3),
+.retainer-panel tbody tr:nth-child(3),
+.admin-projects tbody tr:nth-child(3),
+.weekly-grid-table tbody tr.weekly-row:nth-child(3),
+.alert-center-list > li:nth-child(3) {
+  animation-delay: 0.075s;
+}
+
+.directory-table tbody tr:nth-child(4),
+.client-directory-table tbody tr:nth-child(4),
+.project-directory-table tbody tr:nth-child(4),
+.time-entry-table tbody tr:nth-child(4),
+.utilization-table tbody tr:nth-child(4),
+.revenue-breakdown-panel tbody tr:nth-child(4),
+.revenue-audit-panel tbody tr:nth-child(4),
+.report-panel tbody tr:nth-child(4),
+.retainer-panel tbody tr:nth-child(4),
+.admin-projects tbody tr:nth-child(4),
+.weekly-grid-table tbody tr.weekly-row:nth-child(4),
+.alert-center-list > li:nth-child(4) {
+  animation-delay: 0.1s;
+}
+
+.directory-table tbody tr:nth-child(5),
+.client-directory-table tbody tr:nth-child(5),
+.project-directory-table tbody tr:nth-child(5),
+.time-entry-table tbody tr:nth-child(5),
+.utilization-table tbody tr:nth-child(5),
+.revenue-breakdown-panel tbody tr:nth-child(5),
+.revenue-audit-panel tbody tr:nth-child(5),
+.report-panel tbody tr:nth-child(5),
+.retainer-panel tbody tr:nth-child(5),
+.admin-projects tbody tr:nth-child(5),
+.weekly-grid-table tbody tr.weekly-row:nth-child(5),
+.alert-center-list > li:nth-child(5) {
+  animation-delay: 0.125s;
+}
+
+.directory-table tbody tr:nth-child(6),
+.client-directory-table tbody tr:nth-child(6),
+.project-directory-table tbody tr:nth-child(6),
+.time-entry-table tbody tr:nth-child(6),
+.utilization-table tbody tr:nth-child(6),
+.revenue-breakdown-panel tbody tr:nth-child(6),
+.revenue-audit-panel tbody tr:nth-child(6),
+.report-panel tbody tr:nth-child(6),
+.retainer-panel tbody tr:nth-child(6),
+.admin-projects tbody tr:nth-child(6),
+.weekly-grid-table tbody tr.weekly-row:nth-child(6),
+.alert-center-list > li:nth-child(6) {
+  animation-delay: 0.15s;
+}
+
+.directory-table tbody tr:nth-child(n + 7),
+.client-directory-table tbody tr:nth-child(n + 7),
+.project-directory-table tbody tr:nth-child(n + 7),
+.time-entry-table tbody tr:nth-child(n + 7),
+.utilization-table tbody tr:nth-child(n + 7),
+.revenue-breakdown-panel tbody tr:nth-child(n + 7),
+.revenue-audit-panel tbody tr:nth-child(n + 7),
+.report-panel tbody tr:nth-child(n + 7),
+.retainer-panel tbody tr:nth-child(n + 7),
+.admin-projects tbody tr:nth-child(n + 7),
+.weekly-grid-table tbody tr.weekly-row:nth-child(n + 7),
+.alert-center-list > li:nth-child(n + 7) {
+  animation-delay: 0.18s;
+}
+
+/* Utilization & retainer progress tracks */
+.utilization-track i,
+.utilization-fill,
+.retainer-progress-fill {
+  animation: track-fill 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.15s both;
+  transform-origin: left;
+}
+
+/* Floating menus, dialogs & platform superadmin modal styles */
+.floating-menu {
+  animation: menu-slide-down 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.page-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+  padding: 20px 22px;
+  border: 1px solid rgba(16, 125, 86, 0.14);
+  border-radius: 15px;
+  background: linear-gradient(115deg, rgba(232, 248, 239, 0.94), rgba(249, 252, 250, 0.96) 58%, rgba(234, 247, 244, 0.9));
+  box-shadow: 0 5px 18px rgba(11, 74, 52, 0.045);
+}
+
+.page-header h1 {
+  margin: 4px 0 6px;
+  font-size: 1.5rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.page-subtitle {
+  margin: 0;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.primary-button,
+.secondary-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+
+.primary-button {
+  border: 1px solid #047857;
+  background: linear-gradient(120deg, #059669, #047857);
+  color: #ffffff;
+}
+
+.primary-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(4, 120, 87, 0.22);
+}
+
+.secondary-button {
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.secondary-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #94a3b8;
+  background: #f8fafc;
+}
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  animation: fadeIn 160ms ease-out both;
+}
+
+.modal-card {
+  width: 100%;
+  padding: 22px;
+  border-radius: 16px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.18);
+  animation: modal-pop-in 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.modal-form {
+  display: grid;
+  gap: 14px;
+}
+
+.modal-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.modal-form input,
+.modal-form select,
+.modal-form textarea {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font-size: 13.5px;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
 }
 
 /* Operation Panel Animation */
@@ -10594,6 +10666,13 @@ textarea {
    INVOICE PRINTABLE STYLES
    ======================================================== */
 @media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
   body * {
     visibility: hidden;
   }

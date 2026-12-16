@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
   Bell,
@@ -35,6 +36,8 @@ import {
   useScopedOrganizationId,
 } from "@/lib/orgScope";
 import { NotificationCenter } from "./NotificationCenter";
+import { BrandMark } from "./BrandMark";
+import { PRODUCT_NAME } from "@/lib/brand";
 
 interface NavEntry {
   label: string;
@@ -46,6 +49,12 @@ interface NavEntry {
 
 const primaryNav: NavEntry[] = [
   { label: "Overview", href: "/", icon: LayoutDashboard },
+  {
+    label: "Admin dashboard",
+    href: "/admin",
+    icon: ShieldCheck,
+    permission: "users.manage",
+  },
   {
     label: "Platform Control",
     href: "/superadmin",
@@ -140,6 +149,7 @@ interface AppShellProps {
   period: ReportingPeriod;
   onPeriodChange: (period: ReportingPeriod) => void;
   alertCount?: number;
+  showPeriod?: boolean;
 }
 
 export function AppShell({
@@ -147,24 +157,33 @@ export function AppShell({
   period,
   onPeriodChange,
   alertCount = 0,
+  showPeriod = true,
 }: AppShellProps) {
   const [location, setLocation] = useLocation();
   const { user, can, logout } = useAuth();
-  const utils = trpc.useUtils();
+  const { client } = trpc.useUtils();
   const isSuperadmin = user?.role === "superadmin";
   const [scopedOrgId, setScopedOrgId] = useScopedOrganizationId();
   const orgDirectoryQuery = trpc.organizations.search.useQuery(
     { query: "", limit: 50 },
-    { enabled: isSuperadmin }
+    { enabled: isSuperadmin, staleTime: 60_000 }
   );
   const signOutAttendanceMutation = trpc.attendance.signOut.useMutation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [onlineUserCount, setOnlineUserCount] = useState<number | null>(null);
-  const [presenceUnavailable, setPresenceUnavailable] = useState(false);
-  const canTrackPresence = can("time.read");
+  const canTrackPresence = can("time.read") && Boolean(user?.organizationId);
+  const presenceQuery = useQuery({
+    queryKey: ["team-presence", user?.id, user?.organizationId],
+    queryFn: () => client.presence.heartbeat.mutate(),
+    enabled: canTrackPresence,
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+    retry: false,
+  });
+  const onlineUserCount = presenceQuery.data?.onlineCount ?? null;
+  const presenceUnavailable = presenceQuery.isError;
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -175,72 +194,41 @@ export function AppShell({
     return () => window.removeEventListener("keydown", closeOnEscape);
   }, [mobileOpen]);
 
-  useEffect(() => {
-    const roots = document.querySelectorAll(
-      ".content-area, .landing-container"
+  const hasAdminDashboard =
+    user?.role === "admin" || (isSuperadmin && Boolean(scopedOrgId));
+  const landingHref = hasAdminDashboard
+    ? "/admin"
+    : isSuperadmin
+      ? "/superadmin"
+      : "/";
+  const activeLocation = location === "/" ? landingHref : location;
+  const visiblePrimaryNav = primaryNav
+    .filter(
+      item =>
+        (!item.permission || can(item.permission)) &&
+        (item.href !== "/admin" || hasAdminDashboard) &&
+        (!item.disallowRoles ||
+          !user ||
+          !item.disallowRoles.includes(user.role))
+    )
+    .map(item =>
+      item.href === "/" && landingHref !== "/"
+        ? { ...item, href: "/overview" }
+        : item
     );
-    if (!roots.length) return;
-    const revealSelector =
-      ".panel, .kpi-card, .settings-card, .alert-summary-card, .directory-summary-item, .retainer-panel, .report-panel, .form-section, .backend-state, .module-hero, .module-roadmap > *, .feature-box, .stat-card, .auth-modal-card, .time-entry-table tbody tr, .directory-table tbody tr, .report-panel tbody tr, .revenue-audit-panel tbody tr, .kpi-value, .directory-summary-item > strong, .alert-summary-card > strong, .overview-operation-summary > strong, .utilization-heatmap-heading > b, .drawer-metrics strong";
-    if (!("IntersectionObserver" in window)) {
-      roots.forEach(root =>
-        root
-          .querySelectorAll(revealSelector)
-          .forEach(element => element.classList.add("is-scroll-visible"))
-      );
-      return;
-    }
-    const intersectionObserver = new IntersectionObserver(
-      entries => {
-        entries.forEach(entry => {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add("is-scroll-visible");
-          intersectionObserver.unobserve(entry.target);
-        });
-      },
-      { threshold: 0.08, rootMargin: "0px 0px -48px 0px" }
-    );
-    const observeTree = (node: Node) => {
-      if (!(node instanceof Element)) return;
-      if (node.matches(revealSelector)) intersectionObserver.observe(node);
-      node
-        .querySelectorAll(revealSelector)
-        .forEach(element => intersectionObserver.observe(element));
-    };
-    const mutationObservers = Array.from(roots, root => {
-      root
-        .querySelectorAll(revealSelector)
-        .forEach(element => intersectionObserver.observe(element));
-      const observer = new MutationObserver(records =>
-        records.forEach(record => record.addedNodes.forEach(observeTree))
-      );
-      observer.observe(root, { childList: true, subtree: true });
-      return observer;
-    });
-    return () => {
-      intersectionObserver.disconnect();
-      mutationObservers.forEach(observer => observer.disconnect());
-    };
-  }, [location]);
-
-  const visiblePrimaryNav = primaryNav.filter(
-    item =>
-      (!item.permission || can(item.permission)) &&
-      (!item.disallowRoles || !user || !item.disallowRoles.includes(user.role))
-  );
   const visibleWorkspaceNav = workspaceNav.filter(
     item =>
       (!item.permission || can(item.permission)) &&
       (!item.disallowRoles || !user || !item.disallowRoles.includes(user.role))
   );
   const currentPage =
-    [...primaryNav, ...workspaceNav].find(item => item.href === location)
-      ?.label ?? "Overview";
+    [...visiblePrimaryNav, ...visibleWorkspaceNav].find(
+      item => item.href === activeLocation
+    )?.label ?? "Overview";
   const closeMobile = () => setMobileOpen(false);
 
   const handleSignOut = async () => {
     setProfileOpen(false);
-    setScopedOrganizationId(null);
     try {
       await signOutAttendanceMutation.mutateAsync();
     } catch {
@@ -249,49 +237,19 @@ export function AppShell({
     if (logout) {
       await logout();
     }
+    setScopedOrganizationId(null);
     setLocation("/");
   };
 
-  const handleScopeChange = async (nextOrgId: string) => {
+  const handleScopeChange = (nextOrgId: string) => {
     setScopedOrgId(nextOrgId || null);
-    await utils.invalidate();
+    setLocation("/");
   };
 
-  const orgQuery = trpc.organizations.current.useQuery();
-  const presenceMutation = trpc.presence.heartbeat.useMutation();
-
-  useEffect(() => {
-    if (!user || !canTrackPresence) {
-      setOnlineUserCount(null);
-      setPresenceUnavailable(false);
-      return;
-    }
-    setOnlineUserCount(null);
-    setPresenceUnavailable(false);
-    let mounted = true;
-    let requestPending = false;
-    const heartbeat = async () => {
-      if (requestPending) return;
-      requestPending = true;
-      try {
-        const result = await presenceMutation.mutateAsync();
-        if (mounted) {
-          setOnlineUserCount(result.onlineCount);
-          setPresenceUnavailable(false);
-        }
-      } catch {
-        if (mounted) setPresenceUnavailable(true);
-      } finally {
-        requestPending = false;
-      }
-    };
-    void heartbeat();
-    const interval = window.setInterval(() => void heartbeat(), 30_000);
-    return () => {
-      mounted = false;
-      window.clearInterval(interval);
-    };
-  }, [user?.id, canTrackPresence]);
+  const orgQuery = trpc.organizations.current.useQuery(undefined, {
+    enabled: Boolean(user?.organizationId),
+    staleTime: 60_000,
+  });
 
   return (
     <div className="app-shell">
@@ -304,17 +262,12 @@ export function AppShell({
             href="/"
             className="wordmark"
             onClick={closeMobile}
-            aria-label="NEXCORE overview"
+            aria-label={`${PRODUCT_NAME} home`}
           >
-            <img
-              className="wordmark-logo"
-              src="/nexcore-logo.png"
-              alt=""
-              aria-hidden="true"
-            />
+            <BrandMark className="wordmark-logo" />
             {!collapsed && (
               <span>
-                <strong>NEXCORE</strong>
+                <strong>{PRODUCT_NAME}</strong>
               </span>
             )}
           </Link>
@@ -326,37 +279,33 @@ export function AppShell({
             <X size={18} />
           </button>
         </div>
-        {!collapsed && (
+        {!collapsed && canTrackPresence && (
           <div
-            className={`workspace-presence-card ${presenceUnavailable || !user ? "is-unavailable" : ""}`}
+            className={`workspace-presence-card ${presenceUnavailable ? "is-unavailable" : ""}`}
             role="status"
             aria-live="polite"
           >
             <span className="workspace-presence-indicator" aria-hidden="true" />
             <span className="workspace-presence-copy">
               <strong>
-                {!user
-                  ? "Sign in to see team presence"
-                  : presenceUnavailable
-                    ? "Online count unavailable"
-                    : onlineUserCount === null
-                      ? "Checking team presence..."
-                      : `${onlineUserCount} ${onlineUserCount === 1 ? "person" : "people"} online now`}
+                {presenceUnavailable
+                  ? "Online count unavailable"
+                  : onlineUserCount === null
+                    ? "Checking team presence..."
+                    : `${onlineUserCount} ${onlineUserCount === 1 ? "person" : "people"} online now`}
               </strong>
               <small>
                 <b>
-                  {!user || presenceUnavailable
+                  {presenceUnavailable
                     ? "OFFLINE"
                     : onlineUserCount === null
                       ? "SYNCING"
                       : "LIVE"}
                 </b>
                 <span>
-                  {!user
-                    ? "Sign in required"
-                    : presenceUnavailable
-                      ? "Unable to refresh status"
-                      : "Updates every 30 seconds"}
+                  {presenceUnavailable
+                    ? "Unable to refresh status"
+                    : "Updates every 30 seconds"}
                 </span>
               </small>
             </span>
@@ -368,7 +317,7 @@ export function AppShell({
             <NavItem
               key={item.href}
               item={item}
-              active={location === item.href}
+              active={activeLocation === item.href}
               collapsed={collapsed}
               onClick={closeMobile}
             />
@@ -473,34 +422,36 @@ export function AppShell({
                 </select>
               </div>
             )}
-            <div className="topbar-divider" />
-            <div className="period-control">
-              <CalendarClock size={16} />
-              <button
-                className="period-trigger"
-                onClick={() => setPeriodOpen(open => !open)}
-                aria-expanded={periodOpen}
-              >
-                {periodLabel(period)}
-                <ChevronDown size={14} />
-              </button>
-              {periodOpen && (
-                <div className="floating-menu period-menu">
-                  {periods.map(option => (
-                    <button
-                      key={option}
-                      className={option === period ? "is-selected" : ""}
-                      onClick={() => {
-                        onPeriodChange(option);
-                        setPeriodOpen(false);
-                      }}
-                    >
-                      {periodLabel(option)}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+            {showPeriod && <div className="topbar-divider" />}
+            {showPeriod && (
+              <div className="period-control">
+                <CalendarClock size={16} />
+                <button
+                  className="period-trigger"
+                  onClick={() => setPeriodOpen(open => !open)}
+                  aria-expanded={periodOpen}
+                >
+                  {periodLabel(period)}
+                  <ChevronDown size={14} />
+                </button>
+                {periodOpen && (
+                  <div className="floating-menu period-menu">
+                    {periods.map(option => (
+                      <button
+                        key={option}
+                        className={option === period ? "is-selected" : ""}
+                        onClick={() => {
+                          onPeriodChange(option);
+                          setPeriodOpen(false);
+                        }}
+                      >
+                        {periodLabel(option)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
             <NotificationCenter />
             {user && (
               <button
@@ -552,7 +503,11 @@ export function AppShell({
         >
           {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
         </button>
-        <div className="content-area">{children}</div>
+        <div className="content-area">
+          <div key={activeLocation} className="page-transition-stage">
+            {children}
+          </div>
+        </div>
       </main>
     </div>
   );
