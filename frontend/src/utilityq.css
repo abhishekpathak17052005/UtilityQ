@@ -1,0 +1,379 @@
+.utilityq-mark {
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+}
+
+.sidebar .wordmark strong {
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+
+.landing-brand .brand-name {
+  font-size: 23px;
+}
+
+.app-route-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100dvh;
+  gap: 10px;
+  color: var(--ink-700);
+}
+
+.landing-hero {
+  width: 100%;
+  min-width: 0;
+}
+
+.landing-preview {
+  min-width: 0;
+  padding: clamp(14px, 4vw, 24px) clamp(14px, 4vw, 28px);
+}
+
+.landing-preview-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+}
+
+.landing-hero .hero-stats-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+
+.landing-preview-table table {
+  min-width: 620px;
+}
+
+.membership-page-header,
+.onboarding-page > main {
+  width: 100%;
+  min-width: 0;
+}
+
+.membership-page-header {
+  gap: 14px;
+}
+
+.membership-page-header > button {
+  flex: 0 0 auto;
+}
+
+.onboarding-card {
+  padding: clamp(16px, 5vw, 38px);
+}
+
+.onboarding-tabs > button {
+  min-width: 0;
+  padding: 10px 16px;
+}
+
+.onboarding-tabs svg {
+  flex: 0 0 auto;
+}
+
+.consultant-billable-heatmap {
+  min-width: 0;
+  padding: clamp(14px, 2.8vw, 24px);
+}
+
+.consultant-heatmap-header,
+.consultant-heatmap-toolbar,
+.consultant-heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.consultant-heatmap-header,
+.consultant-heatmap-toolbar {
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.consultant-heatmap-header h2 {
+  margin: 4px 0;
+  font-size: 1.125rem;
+}
+
+.consultant-heatmap-header p,
+.consultant-heatmap-note,
+.consultant-heatmap-legend,
+.consultant-heatmap-filter {
+  color: var(--ink-600);
+  font-size: 0.75rem;
+}
+
+.consultant-heatmap-filter {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  font-weight: 650;
+}
+
+.consultant-heatmap-filter select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  color: var(--ink-900);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.consultant-heatmap-table-wrap {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.consultant-heatmap-table {
+  min-width: 640px;
+}
+
+.consultant-heatmap-table :is(th, td) {
+  padding: 8px;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.consultant-heatmap-table th:first-child {
+  min-width: 125px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.consultant-heatmap-table small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-500);
+}
+
+.consultant-heatmap-table .is-weekend {
+  background-color: var(--canvas);
+}
+
+.consultant-heatmap-cell {
+  min-width: 44px;
+  padding: 5px;
+  border-radius: 5px;
+  color: var(--ink-600);
+  background: var(--canvas);
+  font-variant-numeric: tabular-nums;
+}
+
+.consultant-heatmap-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.consultant-heatmap-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.consultant-billable-heatmap .is-low {
+  color: #166534;
+  background: #dcfce7;
+}
+
+.consultant-billable-heatmap .is-medium {
+  color: #166534;
+  background: #bbf7d0;
+}
+
+.consultant-billable-heatmap .is-high {
+  color: #064e3b;
+  background: #86efac;
+}
+
+.consultant-heatmap-total,
+.consultant-heatmap-team-total {
+  font-weight: 700;
+}
+
+.consultant-heatmap-note {
+  margin: 12px 0 0;
+}
+
+.consultant-heatmap-empty {
+  padding: 14px;
+  border-radius: 8px;
+  background: var(--canvas);
+}
+
+.weekly-grid-container,
+.weekly-nav-segmented,
+.weekly-toolbar-right,
+.timesheet-view-actions {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.timesheet-view-actions,
+.dashboard-page .heading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.weekly-consultant-select,
+.weekly-consultant-select select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-filters {
+  flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.table-filters :is(.table-search, .select-control),
+.table-filters :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+:is(.client-directory-table, .project-directory-table) td:nth-child(-n + 2) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:is(.client-directory-table, .project-directory-table) td:nth-child(-n + 2) > button {
+  max-width: 100%;
+  height: auto;
+  padding-block: 5px;
+  white-space: normal;
+  text-align: left;
+}
+
+.admin-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 205px), 1fr));
+  gap: 16px;
+}
+
+.admin-projects,
+.admin-controls {
+  overflow: hidden;
+  margin-top: 20px;
+}
+
+.admin-dashboard :is(.admin-projects, .admin-controls) > .panel-header {
+  align-items: center;
+  padding: 18px 20px;
+}
+
+.admin-projects table {
+  width: 100%;
+  min-width: 550px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.875rem;
+}
+
+.admin-projects th,
+.admin-projects td {
+  padding: 13px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.admin-projects small {
+  display: block;
+  margin-top: 5px;
+  color: var(--ink-500);
+}
+
+.admin-controls nav {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 20px 20px;
+}
+
+.admin-controls a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.admin-controls a:hover,
+.admin-controls a:focus-visible {
+  background: var(--canvas);
+}
+
+.admin-section-target {
+  scroll-margin-top: 92px;
+}
+
+@media (max-width: 920px) {
+  .admin-controls nav {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .weekly-grid-container {
+    padding: 14px;
+  }
+
+  .weekly-nav-segmented {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+
+  .weekly-date-display {
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+  }
+
+  .weekly-range-text {
+    font-size: 0.75rem;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .weekly-split-pills {
+    flex-wrap: wrap;
+  }
+
+  .table-filters {
+    width: 100%;
+  }
+
+  .table-filters .table-search {
+    flex: 1 0 100%;
+    width: 100%;
+  }
+
+  .table-filters .select-control {
+    flex: 1 1 120px;
+  }
+
+  .onboarding-tabs > button {
+    flex-direction: column;
+    padding-inline: 8px;
+  }
+
+  .admin-controls nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,14 +1,15 @@
-# Nexcore
+# UtilityQ
 
 **Consultant operations, utilization, and billing workspace.**
 
-Nexcore helps consulting teams manage consultant capacity, client work, time entry, approvals, retainers, and operational reporting from one organization-scoped application.
+UtilityQ helps consulting teams manage consultant capacity, client work, time entry, approvals, retainers, and operational reporting from one organization-scoped application.
 
-> Nexcore is an actively developed product. Deployment configuration is included, but a successful build or local walkthrough does not by itself establish production readiness. Review the current security, database, and runtime limitations before deployment.
+> UtilityQ is an actively developed product. Deployment configuration is included, but a successful build or local walkthrough does not by itself establish production readiness. Review the current security, database, and runtime limitations before deployment.
 
 ## Product
 
 - **Overview and utilization:** Review capacity, billable and non-billable hours, and supported utilization measures.
+- **Administration:** Monitor project status and budget usage, review pending work and join requests, and manage organization accounts.
 - **Consultants:** Manage consultant profiles and inspect their own history where role policy allows.
 - **Time and approvals:** Capture and submit time entries, review them, and retain approval history.
 - **Clients, projects, and retainers:** Maintain client and project records and track retainer usage returned by backend procedures.
@@ -116,7 +117,7 @@ The backend remains authoritative for every permission check. Cross-organization
 
 - CSV reports are assembled in the browser from authorized API data; there is no backend CSV export endpoint.
 - Alerts are limited to the retainer conditions returned by the existing backend procedures. Unsupported reminders and capacity alerts are not fabricated.
-- Nexcore provides estimated billing and retainer usage, not invoice generation or payment processing.
+- UtilityQ provides estimated billing and retainer usage, not invoice generation or payment processing.
 - Multi-document approval-history atomicity depends on MongoDB replica-set transactions. Standalone development MongoDB uses the configured fallback behavior.
 - Password-reset email delivery requires a configured email provider and verified sender.
 

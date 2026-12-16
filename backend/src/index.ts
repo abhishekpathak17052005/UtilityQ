@@ -108,7 +108,7 @@ async function start() {
   app.get("/", (_req, res) =>
     res.json({
       status: "ok",
-      service: "Nexcore — Consultant Utilization & Billing API",
+      service: "UtilityQ — Consultant Utilization & Billing API",
       version: "1.0.0",
     })
   );
@@ -118,7 +118,7 @@ async function start() {
     res.status(200).json({
       status: "ok",
       alive: true,
-      service: "Nexcore ERP API",
+      service: "UtilityQ ERP API",
       uptimeSeconds: Math.floor(process.uptime()),
       timestamp: new Date().toISOString(),
     });
@@ -134,7 +134,7 @@ async function start() {
 
     const response = {
       status: mongoHealth.connected ? "ok" : "degraded",
-      service: "Nexcore ERP API",
+      service: "UtilityQ ERP API",
       version: "1.0.0",
       environment: process.env.NODE_ENV || "development",
       uptimeSeconds: uptimeSec,
@@ -172,16 +172,16 @@ async function start() {
 
   server.listen(port, hostname, async () => {
     console.log(
-      `[Nexcore] Backend API listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`
+      `[UtilityQ] Backend API listening on http://${hostname}:${port} (env: ${process.env.NODE_ENV || "development"})`
     );
     startKeepAliveScheduler();
     const mongoHealth = await checkMongoHealth();
     if (mongoHealth.connected) {
       console.log(
-        `[Nexcore] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone fallback"})`
+        `[UtilityQ] Database connected: ${mongoHealth.database} (${mongoHealth.topology}, transactions: ${mongoHealth.transactionsSupported ? "supported" : "standalone fallback"})`
       );
       ensureConfiguredSuperadmin().catch(err => {
-        console.warn("[Nexcore] Superadmin startup provisioning failed:", err);
+        console.warn("[UtilityQ] Superadmin startup provisioning failed:", err);
       });
       if (
         isProduction &&
@@ -189,11 +189,11 @@ async function start() {
         process.env.ALLOW_STANDALONE_IN_PROD !== "true"
       ) {
         console.warn(
-          "[Nexcore] Standalone MongoDB detected in production; multi-document transactions require a replica set."
+          "[UtilityQ] Standalone MongoDB detected in production; multi-document transactions require a replica set."
         );
       }
     } else {
-      console.error("[Nexcore] Database connection failed:", mongoHealth.error);
+      console.error("[UtilityQ] Database connection failed:", mongoHealth.error);
     }
   });
 }

@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="296" height="296" viewBox="245 249 296 296" role="img" aria-labelledby="title">
+  <title id="title">UtilityQ mark</title>
+  <defs>
+    <linearGradient id="upper" gradientUnits="userSpaceOnUse" x1="263" y1="342" x2="432" y2="443">
+      <stop stop-color="#a9fa99"/>
+      <stop offset="1" stop-color="#30b459"/>
+    </linearGradient>
+    <linearGradient id="lower" gradientUnits="userSpaceOnUse" x1="351" y1="411" x2="525" y2="430">
+      <stop stop-color="#04643b"/>
+      <stop offset=".42" stop-color="#11944d"/>
+      <stop offset="1" stop-color="#41b95b"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="407" y1="363" x2="420" y2="404">
+      <stop stop-color="#00251a"/>
+      <stop offset="1" stop-color="#06633d"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#lower)" d="M353 422 Q353 411 365 404 L504 345 C515 338 524 343 525 354 L525 422 C525 434 520 442 509 449 L400 508 C379 520 353 505 353 480Z"/>
+  <path fill="url(#fold)" d="M353 408 435 354V384L353 429Z"/>
+  <path fill="url(#upper)" d="M262 376 C262 363 267 354 278 346 L386 286 C407 274 435 286 435 311 L435 363 278 452 C269 457 262 453 262 444Z"/>
+</svg>

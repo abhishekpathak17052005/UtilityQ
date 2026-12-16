@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1272" height="280" viewBox="240 258 1272 280" role="img" aria-labelledby="title">
+  <title id="title">UtilityQ</title>
+  <defs>
+    <linearGradient id="upper" gradientUnits="userSpaceOnUse" x1="263" y1="342" x2="432" y2="443">
+      <stop stop-color="#a9fa99"/>
+      <stop offset="1" stop-color="#30b459"/>
+    </linearGradient>
+    <linearGradient id="lower" gradientUnits="userSpaceOnUse" x1="351" y1="411" x2="525" y2="430">
+      <stop stop-color="#04643b"/>
+      <stop offset=".42" stop-color="#11944d"/>
+      <stop offset="1" stop-color="#41b95b"/>
+    </linearGradient>
+    <linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="407" y1="363" x2="420" y2="404">
+      <stop stop-color="#00251a"/>
+      <stop offset="1" stop-color="#06633d"/>
+    </linearGradient>
+    <linearGradient id="letter" gradientUnits="userSpaceOnUse" x1="1201" y1="332" x2="1312" y2="465">
+      <stop stop-color="#86e881"/>
+      <stop offset="1" stop-color="#3fbc56"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#lower)" d="M353 422 Q353 411 365 404 L504 345 C515 338 524 343 525 354 L525 422 C525 434 520 442 509 449 L400 508 C379 520 353 505 353 480Z"/>
+  <path fill="url(#fold)" d="M353 408 435 354V384L353 429Z"/>
+  <path fill="url(#upper)" d="M262 376 C262 363 267 354 278 346 L386 286 C407 274 435 286 435 311 L435 363 278 452 C269 457 262 453 262 444Z"/>
+  <g transform="translate(595 403) scale(1.2) translate(-595 -403)">
+    <g fill="#fbfaf3">
+      <path d="M595 318H621V397C621 420 634 433 658 433S695 419 695 397V318H721V398C721 436 697 458 658 458S595 437 595 398Z"/>
+      <path d="M753 327H778V349H808V370H778V416C778 428 783 433 793 433C798 433 803 432 807 430L810 451C804 453 797 455 789 455C766 455 753 442 753 420V370H737V349H753Z"/>
+      <ellipse cx="841.5" cy="324" rx="14.2" ry="13.8"/>
+      <rect x="828.6" y="349" width="25.6" height="104.4"/>
+      <rect x="880.4" y="312.2" width="25.5" height="141.2"/>
+      <ellipse cx="945.2" cy="324" rx="14.2" ry="13.8"/>
+      <rect x="932.5" y="349" width="25.5" height="104.4"/>
+      <path d="M995 327H1020V349H1051V370H1020V416C1020 428 1025 433 1035 433C1040 433 1045 432 1049 430L1053 451C1046 453 1039 455 1031 455C1008 455 995 442 995 420V370H979V349H995Z"/>
+      <path d="M1065 349H1091L1120 422 1150 349H1175L1123 472C1116 489 1106 496 1090 496C1082 496 1075 494 1069 491L1076 471C1080 473 1084 474 1088 474C1095 474 1099 470 1102 463L1107.5 451Z"/>
+    </g>
+    <path fill="url(#letter)" fill-rule="evenodd" d="M1258 311C1216.5 311 1183 343.5 1183 384.5S1216.5 458 1258 458C1272 458 1285 454 1296 447.5L1309 461H1338L1314.5 433.5C1326 420 1333 403.5 1333 384.5C1333 343.5 1299.5 311 1258 311Z M1258 336C1285 336 1306.5 357 1306.5 384.5C1306.5 395 1302.8 405 1296.5 413L1280 395.5 1264 411 1278.4 428C1272.4 431 1265.5 433 1258 433C1231 433 1209.5 411.5 1209.5 384.5S1231 336 1258 336Z"/>
+  </g>
+</svg>

@@ -1,6 +1,16 @@
 import { TRPCError } from "@trpc/server";
 import nodemailer from "nodemailer";
 
+function authEmailSender() {
+  return (
+    process.env.AUTH_EMAIL_FROM ||
+    process.env.RESEND_FROM_EMAIL ||
+    "UtilityQ <onboarding@resend.dev>"
+  )
+    .trim()
+    .replace(/^"?nexcore"?\s*(?=<)/i, "UtilityQ ");
+}
+
 function renderAuthEmailLayout(
   title: string,
   heading: string,
@@ -21,10 +31,7 @@ function renderAuthEmailLayout(
         <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 16px; box-shadow: 0 4px 16px rgba(7, 27, 24, 0.08); overflow: hidden;">
           <tr>
             <td style="background: linear-gradient(135deg, #071B18 0%, #0B2F28 100%); padding: 40px 40px 32px; text-align: center;">
-              <div style="width: 48px; height: 48px; margin: 0 auto 16px; background-color: #0FA968; border-radius: 12px; display: flex; align-items: center; justify-content: center;">
-                <span style="font-size: 24px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.15em;">N</span>
-              </div>
-              <h1 style="margin: 0; font-size: 24px; font-weight: 750; color: #FFFFFF; letter-spacing: 0.12em;">NEXCORE</h1>
+              <h1 style="margin: 0; font-size: 24px; font-weight: 750; color: #FFFFFF; letter-spacing: 0.12em;">UtilityQ</h1>
               <p style="margin: 8px 0 0; font-size: 11px; font-weight: 600; color: #7FD4B5; letter-spacing: 0.08em; text-transform: uppercase;">Operations OS</p>
             </td>
           </tr>
@@ -40,7 +47,7 @@ function renderAuthEmailLayout(
           </tr>
           <tr>
             <td style="padding: 24px 40px; background-color: #F8FBF9; border-top: 1px solid #E8F0EB; text-align: center;">
-              <p style="margin: 0 0 8px; font-size: 12px; color: #6B9B88; font-weight: 500;">NEXCORE Operations OS</p>
+              <p style="margin: 0 0 8px; font-size: 12px; color: #6B9B88; font-weight: 500;">UtilityQ Operations OS</p>
               <p style="margin: 0; font-size: 11px; color: #8FB5A3;">Consulting operations & billing workspace</p>
             </td>
           </tr>
@@ -58,11 +65,7 @@ export async function sendPasswordResetEmail(params: {
   token: string;
 }) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
-  const from = (
-    process.env.AUTH_EMAIL_FROM ||
-    process.env.RESEND_FROM_EMAIL ||
-    "NEXCORE <onboarding@resend.dev>"
-  ).trim();
+  const from = authEmailSender();
   const hasCustomSmtp = Boolean(
     process.env.SMTP_HOST?.trim() &&
       process.env.SMTP_USER?.trim() &&
@@ -79,9 +82,9 @@ export async function sendPasswordResetEmail(params: {
 
   const resetUrl = `${baseUrl}/?resetToken=${encodeURIComponent(params.token)}`;
   const html = renderAuthEmailLayout(
-    "Reset your NEXCORE password",
+    "Reset your UtilityQ password",
     "Reset Your Password",
-    `<p style="margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #10201D;">We received a request to reset your NEXCORE password. Click the button below to choose a new password:</p>
+    `<p style="margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #10201D;">We received a request to reset your UtilityQ password. Click the button below to choose a new password:</p>
      <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 32px 0;">
        <tr>
          <td style="border-radius: 10px; background-color: #0FA968;">
@@ -108,7 +111,7 @@ export async function sendPasswordResetEmail(params: {
       body: JSON.stringify({
         from,
         to: [params.to],
-        subject: "Reset your NEXCORE password",
+        subject: "Reset your UtilityQ password",
         html,
       }),
     });
@@ -153,7 +156,7 @@ export async function sendPasswordResetEmail(params: {
       await transporter.sendMail({
         from,
         to: params.to,
-        subject: "Reset your NEXCORE password",
+        subject: "Reset your UtilityQ password",
         html,
       });
       transporter.close();
@@ -189,10 +192,7 @@ export async function sendPasswordChangeCodeEmail(params: {
   code: string;
 }) {
   const apiKey = process.env.RESEND_API_KEY;
-  const from =
-    process.env.AUTH_EMAIL_FROM ||
-    process.env.RESEND_FROM_EMAIL ||
-    "NEXCORE <onboarding@resend.dev>";
+  const from = authEmailSender();
   const host = process.env.SMTP_HOST || "smtp.resend.com";
   const port = Number(process.env.SMTP_PORT || 465);
   const smtpUser = process.env.SMTP_USER || "resend";
@@ -212,7 +212,7 @@ export async function sendPasswordChangeCodeEmail(params: {
   }
 
   const html = renderAuthEmailLayout(
-    "Your NEXCORE verification code",
+    "Your UtilityQ verification code",
     "Password Change Code",
     `<p style="margin: 0 0 32px; font-size: 15px; line-height: 1.6; color: #10201D;">Enter this verification code to complete your password change:</p>
      <div style="margin: 32px 0; padding: 24px; background: linear-gradient(135deg, #E8F7F0 0%, #F0F9F5 100%); border: 2px solid #0FA968; border-radius: 12px; text-align: center;">
@@ -237,7 +237,7 @@ export async function sendPasswordChangeCodeEmail(params: {
     await transporter.sendMail({
       from,
       to: params.to,
-      subject: "Your NEXCORE password change code",
+      subject: "Your UtilityQ password change code",
       text: `Your password change code is ${params.code}. It expires in 10 minutes. If you did not request this code, you can ignore this email.`,
       html,
     });
