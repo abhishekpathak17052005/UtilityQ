@@ -22,6 +22,7 @@ import {
   timeEntriesRouter,
 } from "./routes/operationsRouter";
 import { platformRouter } from "./routes/platformRouter";
+import { revenueRouter } from "./routes/revenueRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -41,6 +42,7 @@ export const appRouter = router({
   alerts: alertsRouter,
   invoices: invoicesRouter,
   expenses: expensesRouter,
+  revenue: revenueRouter,
 });
 
 export type AppRouter = typeof appRouter;

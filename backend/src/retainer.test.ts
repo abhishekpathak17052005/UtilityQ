@@ -491,6 +491,122 @@ describe("Retainer Management Integration Tests", () => {
       expect(usage.approvedHours).toBe(0);
       expect(usage.remainingHours).toBe(100);
     });
+
+    it("returns usage and alerts together with project, organization, and financial scope", async () => {
+      const adminCaller = createCaller(adminUser);
+      const financeCaller = createCaller(financeUser);
+      const secondProject = await adminCaller.projects.create({
+        clientId: testClient.id,
+        name: "Second retainer project",
+        status: "Active",
+        billingCurrency: "USD",
+      });
+      createdIds.projects.push(secondProject.id);
+
+      const contract = {
+        clientId: testClient.id,
+        currency: "USD" as const,
+        billingFrequency: "MONTHLY" as const,
+        startDate: "2026-04-01",
+        endDate: "2026-04-30",
+        rolloverAllowed: false,
+        alertThresholdPercent: 25,
+      };
+      const projectRetainer = await adminCaller.retainers.create({
+        ...contract,
+        projectId: testProject.id,
+        name: "Project contract",
+        type: "AMOUNT",
+        contractedAmount: 1000,
+      });
+      const clientRetainer = await adminCaller.retainers.create({
+        ...contract,
+        name: "Client contract",
+        type: "HOURS",
+        contractedHours: 8,
+      });
+      createdIds.retainers.push(projectRetainer.id, clientRetainer.id);
+      await adminCaller.retainers.activate({ id: projectRetainer.id });
+      await adminCaller.retainers.activate({ id: clientRetainer.id });
+
+      for (const { projectId, workDate, hours } of [
+        { projectId: testProject.id, workDate: "2026-04-12", hours: 2 },
+        { projectId: secondProject.id, workDate: "2026-04-12", hours: 7 },
+        { projectId: testProject.id, workDate: "2026-05-12", hours: 4 },
+      ]) {
+        const entry = await adminCaller.timeEntries.create({
+          consultantId: testConsultant.id,
+          clientId: testClient.id,
+          projectId,
+          workDate,
+          description: "Retainer contract delivery",
+          hours,
+          billingClassification: "Billable",
+          billingRate: 150,
+          currency: "USD",
+        });
+        createdIds.timeEntries.push(entry.id);
+        await adminCaller.timeEntries.submit({ id: entry.id });
+        await financeCaller.timeEntries.approve({ id: entry.id });
+      }
+
+      const { usage, alerts } = await adminCaller.retainers.insights();
+      expect(
+        usage.find(item => item.retainerId === projectRetainer.id)
+      ).toMatchObject({
+        approvedHours: 2,
+        approvedAmount: 300,
+        remainingAmount: 700,
+        utilizationPercent: 30,
+      });
+      expect(
+        usage.find(item => item.retainerId === clientRetainer.id)
+      ).toMatchObject({
+        approvedHours: 9,
+        remainingHours: -1,
+        exceedsContract: true,
+      });
+      expect(alerts).toEqual(await adminCaller.retainers.alerts());
+      expect(alerts).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            retainerId: projectRetainer.id,
+            type: "THRESHOLD",
+          }),
+          expect.objectContaining({
+            retainerId: clientRetainer.id,
+            type: "EXCEEDED",
+          }),
+        ])
+      );
+
+      const manager = await createCaller(managerUser).retainers.insights();
+      expect(
+        manager.usage.find(item => item.retainerId === projectRetainer.id)
+      ).toMatchObject({
+        approvedHours: 2,
+        approvedAmount: null,
+        remainingAmount: null,
+        utilizationPercent: null,
+        exceedsContract: null,
+      });
+      expect(manager.alerts).not.toContainEqual(
+        expect.objectContaining({
+          retainerId: projectRetainer.id,
+          type: "THRESHOLD",
+        })
+      );
+
+      const otherOrganization = createCaller(
+        createTestUser("admin", {
+          organizationId: new ObjectId().toHexString(),
+        })
+      );
+      await expect(otherOrganization.retainers.insights()).resolves.toEqual({
+        usage: [],
+        alerts: [],
+      });
+    });
   });
 
   describe("Authorization", () => {

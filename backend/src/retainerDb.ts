@@ -9,7 +9,6 @@ import {
   type RetainerStatus,
   type BillingFrequency,
   type CurrencyCode,
-  type TimeEntryDocument,
 } from "./mongo";
 import type { User } from "./types";
 import {
@@ -443,66 +442,85 @@ export async function terminateRetainer(
   return toRetainer(updated, actor);
 }
 
-async function calculateRetainerUsage(
-  value: string,
-  actor: User
-): Promise<RetainerUsage> {
+type RetainerWithTotals = RetainerDocument & {
+  approvedTotals: { hours: number; amount: number }[];
+};
+
+async function loadRetainersWithTotals(
+  actor: User,
+  filters: Filter<RetainerDocument> = {}
+) {
   assertPermission(actor, "clients.read");
   const db = await requireMongoDb();
+  const scope = orgFilter(actor);
 
-  const document = await collection<RetainerDocument>(db, "retainers").findOne({
-    _id: recordId(value),
-    ...orgFilter(actor),
-  });
-  if (!document)
-    throw new TRPCError({
-      code: "NOT_FOUND",
-      message: "Retainer agreement not found.",
-    });
-  assertOrganizationScope(
-    actor,
-    document.organizationId ? id(document.organizationId) : null
-  );
-  // Internal alert/usage calculation needs the contract amount; API responses are
-  // redacted separately before they leave this module.
-  const retainer = toRetainer(document, { ...actor, role: "admin" });
-  const retainerKey = recordId(value);
-
-  // Build filter for approved billable hours within contract period
-  const filter: Filter<TimeEntryDocument> = {
-    ...orgFilter(actor),
-    clientId: recordId(retainer.clientId),
-    status: "Approved",
-    billingClassification: "Billable",
-    workDate: {
-      $gte: retainer.startDate,
-      $lte: retainer.endDate,
-    },
-  };
-
-  // Filter by project if retainer is project-specific
-  if (retainer.projectId) {
-    filter.projectId = recordId(retainer.projectId);
-  }
-
-  const entries = await collection<TimeEntryDocument>(db, "timeEntries")
-    .find(filter)
+  return collection<RetainerDocument>(db, "retainers")
+    .aggregate<RetainerWithTotals>([
+      { $match: { ...filters, ...scope } },
+      { $sort: { createdAt: -1 } },
+      {
+        $lookup: {
+          from: "timeEntries",
+          localField: "clientId",
+          foreignField: "clientId",
+          let: {
+            projectId: { $ifNull: ["$projectId", null] },
+            organizationId: { $ifNull: ["$organizationId", null] },
+            startDate: "$startDate",
+            endDate: "$endDate",
+          },
+          pipeline: [
+            {
+              $match: {
+                ...scope,
+                status: "Approved",
+                billingClassification: "Billable",
+                $expr: {
+                  $and: [
+                    {
+                      $eq: [
+                        { $ifNull: ["$organizationId", null] },
+                        "$$organizationId",
+                      ],
+                    },
+                    { $gte: ["$workDate", "$$startDate"] },
+                    { $lte: ["$workDate", "$$endDate"] },
+                    {
+                      $or: [
+                        { $eq: ["$$projectId", null] },
+                        { $eq: ["$projectId", "$$projectId"] },
+                      ],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $group: {
+                _id: null,
+                hours: { $sum: "$hours" },
+                amount: {
+                  $sum: {
+                    $multiply: [
+                      "$hours",
+                      { $ifNull: ["$billingRateSnapshot", 0] },
+                    ],
+                  },
+                },
+              },
+            },
+          ],
+          as: "approvedTotals",
+        },
+      },
+    ])
     .toArray();
+}
 
-  // Calculate approved hours and amount
-  let approvedHours = 0;
-  let approvedAmount = 0;
-
-  for (const entry of entries) {
-    approvedHours += entry.hours;
-    if (entry.billingRateSnapshot != null) {
-      approvedAmount += entry.hours * entry.billingRateSnapshot;
-    }
-  }
-
-  // Round to 2 decimal places
-  approvedHours = Math.round(approvedHours * 100) / 100;
-  approvedAmount = Math.round(approvedAmount * 100) / 100;
+function calculateRetainerUsage(retainer: RetainerWithTotals): RetainerUsage {
+  const [totals] = retainer.approvedTotals;
+  const approvedHours = Math.round((totals?.hours ?? 0) * 100) / 100;
+  const approvedAmount = Math.round((totals?.amount ?? 0) * 100) / 100;
 
   // Calculate remaining based on retainer type
   let remainingHours: number | null = null;
@@ -526,7 +544,7 @@ async function calculateRetainerUsage(
   }
 
   return {
-    retainerId: retainer.id,
+    retainerId: id(retainer._id),
     approvedHours,
     approvedAmount,
     remainingHours,
@@ -536,12 +554,11 @@ async function calculateRetainerUsage(
   };
 }
 
-export async function getRetainerUsage(
-  value: string,
+function redactUsage(
+  retainer: RetainerDocument,
+  usage: RetainerUsage,
   actor: User
-): Promise<RetainerUsage> {
-  const usage = await calculateRetainerUsage(value, actor);
-  const retainer = await getRetainer(value, actor);
+): RetainerUsage {
   return redactFinancialValues(
     usage,
     actor,
@@ -556,6 +573,22 @@ export async function getRetainerUsage(
   );
 }
 
+export async function getRetainerUsage(
+  value: string,
+  actor: User
+): Promise<RetainerUsage> {
+  const [retainer] = await loadRetainersWithTotals(actor, {
+    _id: recordId(value),
+  });
+  if (!retainer) {
+    throw new TRPCError({
+      code: "NOT_FOUND",
+      message: "Retainer agreement not found.",
+    });
+  }
+  return redactUsage(retainer, calculateRetainerUsage(retainer), actor);
+}
+
 export interface RetainerAlert {
   retainerId: string;
   retainerName: string;
@@ -564,92 +597,106 @@ export interface RetainerAlert {
   severity: "warning" | "critical";
 }
 
-export async function getRetainerAlerts(actor: User): Promise<RetainerAlert[]> {
-  assertPermission(actor, "clients.read");
-  const db = await requireMongoDb();
-
-  const retainers = await listRetainers(actor);
+function buildRetainerAlerts(
+  retainers: { retainer: RetainerDocument; usage: RetainerUsage }[],
+  actor: User
+) {
   const alerts: RetainerAlert[] = [];
   const today = new Date().toISOString().split("T")[0];
+  const showsFinancials = canViewFinancialData(actor);
 
-  for (const retainer of retainers) {
+  for (const { retainer, usage } of retainers) {
     if (retainer.status !== "ACTIVE") continue;
+    const retainerId = id(retainer._id);
 
-    try {
-      const usage = await calculateRetainerUsage(retainer.id, actor);
+    // Threshold alert
+    if (
+      (retainer.type === "HOURS" || showsFinancials) &&
+      usage.utilizationPercent != null &&
+      usage.utilizationPercent >= retainer.alertThresholdPercent &&
+      usage.exceedsContract === false
+    ) {
+      alerts.push({
+        retainerId,
+        retainerName: retainer.name,
+        type: "THRESHOLD",
+        message: showsFinancials
+          ? `Retainer "${retainer.name}" has reached ${usage.utilizationPercent.toFixed(1)}% utilization (threshold: ${retainer.alertThresholdPercent}%).`
+          : `Retainer "${retainer.name}" has reached its configured utilization threshold.`,
+        severity: "warning",
+      });
+    }
 
-      // Threshold alert
-      if (
-        (retainer.type === "HOURS" || canViewFinancialData(actor)) &&
-        usage.utilizationPercent != null &&
-        usage.utilizationPercent >= retainer.alertThresholdPercent &&
-        usage.exceedsContract === false
-      ) {
-        alerts.push({
-          retainerId: retainer.id,
-          retainerName: retainer.name,
-          type: "THRESHOLD",
-          message: canViewFinancialData(actor)
-            ? `Retainer "${retainer.name}" has reached ${usage.utilizationPercent.toFixed(1)}% utilization (threshold: ${retainer.alertThresholdPercent}%).`
-            : `Retainer "${retainer.name}" has reached its configured utilization threshold.`,
-          severity: "warning",
-        });
-      }
+    // Exceeded alert
+    if (
+      (retainer.type === "HOURS" || showsFinancials) &&
+      usage.exceedsContract === true
+    ) {
+      const overageMsg =
+        retainer.type === "HOURS"
+          ? `${Math.abs(usage.remainingHours!).toFixed(1)} hours over contract`
+          : `${retainer.currency} ${Math.abs(usage.remainingAmount!).toFixed(2)} over budget`;
 
-      // Exceeded alert
-      if (
-        (retainer.type === "HOURS" || canViewFinancialData(actor)) &&
-        usage.exceedsContract === true
-      ) {
-        const overageMsg =
-          retainer.type === "HOURS"
-            ? `${Math.abs(usage.remainingHours!).toFixed(1)} hours over contract`
-            : canViewFinancialData(actor)
-              ? `${retainer.currency} ${Math.abs(usage.remainingAmount!).toFixed(2)} over budget`
-              : "over the contracted amount";
+      alerts.push({
+        retainerId,
+        retainerName: retainer.name,
+        type: "EXCEEDED",
+        message: `Retainer "${retainer.name}" has exceeded its contracted limit (${overageMsg}).`,
+        severity: "critical",
+      });
+    }
 
-        alerts.push({
-          retainerId: retainer.id,
-          retainerName: retainer.name,
-          type: "EXCEEDED",
-          message: `Retainer "${retainer.name}" has exceeded its contracted limit (${overageMsg}).`,
-          severity: "critical",
-        });
-      }
+    // Expiring soon (within 30 days)
+    const daysUntilExpiry = Math.floor(
+      (new Date(retainer.endDate).getTime() - new Date(today).getTime()) /
+        (1000 * 60 * 60 * 24)
+    );
+    if (daysUntilExpiry > 0 && daysUntilExpiry <= 30) {
+      alerts.push({
+        retainerId,
+        retainerName: retainer.name,
+        type: "EXPIRING",
+        message: `Retainer "${retainer.name}" expires in ${daysUntilExpiry} day${daysUntilExpiry === 1 ? "" : "s"} (${retainer.endDate}).`,
+        severity: "warning",
+      });
+    }
 
-      // Expiring soon (within 30 days)
-      const daysUntilExpiry = Math.floor(
-        (new Date(retainer.endDate).getTime() - new Date(today).getTime()) /
-          (1000 * 60 * 60 * 24)
-      );
-      if (daysUntilExpiry > 0 && daysUntilExpiry <= 30) {
-        alerts.push({
-          retainerId: retainer.id,
-          retainerName: retainer.name,
-          type: "EXPIRING",
-          message: `Retainer "${retainer.name}" expires in ${daysUntilExpiry} day${daysUntilExpiry === 1 ? "" : "s"} (${retainer.endDate}).`,
-          severity: "warning",
-        });
-      }
-
-      // Expired
-      if (retainer.endDate < today) {
-        alerts.push({
-          retainerId: retainer.id,
-          retainerName: retainer.name,
-          type: "EXPIRED",
-          message: `Retainer "${retainer.name}" expired on ${retainer.endDate}.`,
-          severity: "critical",
-        });
-      }
-    } catch (error) {
-      // Skip this retainer if usage calculation fails
-      console.error(
-        `Failed to calculate usage for retainer ${retainer.id}:`,
-        error
-      );
+    // Expired
+    if (retainer.endDate < today) {
+      alerts.push({
+        retainerId,
+        retainerName: retainer.name,
+        type: "EXPIRED",
+        message: `Retainer "${retainer.name}" expired on ${retainer.endDate}.`,
+        severity: "critical",
+      });
     }
   }
 
   return alerts;
+}
+
+export async function getRetainerAlerts(actor: User): Promise<RetainerAlert[]> {
+  const retainers = await loadRetainersWithTotals(actor, { status: "ACTIVE" });
+  return buildRetainerAlerts(
+    retainers.map(retainer => ({
+      retainer,
+      usage: calculateRetainerUsage(retainer),
+    })),
+    actor
+  );
+}
+
+export async function getRetainerInsights(actor: User) {
+  const retainers = (await loadRetainersWithTotals(actor)).map(retainer => ({
+    retainer,
+    usage: calculateRetainerUsage(retainer),
+  }));
+
+  return {
+    usage: retainers.map(({ retainer, usage }) =>
+      redactUsage(retainer, usage, actor)
+    ),
+    alerts: buildRetainerAlerts(retainers, actor),
+  };
 }

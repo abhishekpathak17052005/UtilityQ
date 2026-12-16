@@ -1,6 +1,7 @@
 import dns from "node:dns";
 import {
   MongoClient,
+  MongoServerError,
   type Collection,
   type Db,
   type Document,
@@ -348,7 +349,12 @@ export async function getMongoDb(): Promise<Db | null> {
   }
   if (!database)
     throw new Error("MongoDB database handle was not initialized.");
-  if (!indexesReady) indexesReady = ensureIndexes(database);
+  if (!indexesReady) {
+    indexesReady = ensureIndexes(database).catch(error => {
+      indexesReady = null;
+      throw error;
+    });
+  }
   await indexesReady;
   return database;
 }
@@ -365,12 +371,21 @@ export async function getMongoClient() {
 }
 
 async function ensureIndexes(db: Db) {
-  try {
-    await db.collection("users").dropIndex("consultantId_1");
-  } catch {}
-  await db
+  const userIndexes = await db
     .collection("users")
-    .updateMany({ consultantId: null }, { $unset: { consultantId: "" } });
+    .listIndexes()
+    .toArray()
+    .catch(error => {
+      if (error instanceof MongoServerError && error.code === 26) return [];
+      throw error;
+    });
+  if (
+    userIndexes.some(
+      index => index.name === "consultantId_1" && !index.partialFilterExpression
+    )
+  ) {
+    await dropLegacyIndex(db.collection("users"), "consultantId_1");
+  }
   await db.collection("users").updateMany({ employeeId: { $exists: false } }, [
     {
       $set: {
@@ -416,14 +431,7 @@ async function ensureIndexes(db: Db) {
       },
       { key: { organizationId: 1, membershipStatus: 1 } },
     ]),
-    db
-      .collection<ConsultantDocument>("consultants")
-      .createIndexes([
-        { key: { employeeCode: 1 }, unique: true },
-        { key: { email: 1 }, unique: true },
-        { key: { employmentStatus: 1 } },
-        { key: { organizationId: 1 } },
-      ]),
+    ensureConsultantIndexes(db),
     db
       .collection<ClientDocument>("clients")
       .createIndexes([
@@ -446,6 +454,8 @@ async function ensureIndexes(db: Db) {
         { key: { projectId: 1, workDate: 1 } },
         { key: { consultantId: 1, clientId: 1, projectId: 1, workDate: 1 } },
         { key: { organizationId: 1 } },
+        { key: { organizationId: 1, workDate: -1, _id: -1 } },
+        { key: { clientId: 1, organizationId: 1, status: 1, billingClassification: 1, workDate: 1 } },
       ]),
     db
       .collection<ApprovalHistoryDocument>("timeEntryApprovalHistory")
@@ -495,6 +505,32 @@ async function ensureIndexes(db: Db) {
         { key: { organizationId: 1, status: 1 } },
       ]),
   ]);
+}
+
+async function dropLegacyIndex(records: Collection, name: string) {
+  try {
+    await records.dropIndex(name);
+  } catch (error) {
+    if (!(error instanceof MongoServerError && error.code === 27)) throw error;
+  }
+}
+
+async function ensureConsultantIndexes(db: Db) {
+  const records = db.collection("consultants");
+  await records.createIndexes([
+    { key: { organizationId: 1, employeeCode: 1 }, unique: true },
+    { key: { organizationId: 1, email: 1 }, unique: true },
+    { key: { employmentStatus: 1 } },
+    { key: { organizationId: 1 } },
+  ]);
+
+  // Create the replacement constraints before removing the legacy global ones.
+  const indexes = await records.listIndexes().toArray();
+  for (const index of indexes) {
+    if (index.unique && ["employeeCode_1", "email_1"].includes(index.name)) {
+      await dropLegacyIndex(records, index.name);
+    }
+  }
 }
 
 export function objectId(value: string) {

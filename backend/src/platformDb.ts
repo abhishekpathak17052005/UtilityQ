@@ -23,6 +23,7 @@ import {
   getAuthUserByEmail,
   getOrganizationById,
   getUserById,
+  validateConsultantAssignment,
 } from "./db";
 import type {
   MembershipStatus,
@@ -102,6 +103,7 @@ export interface PlatformConsultantRow {
   billingRate: number;
   currency: CurrencyCode;
   userId: string | null;
+  assignedUserId: string | null;
   userRole: UserRole | null;
   userStatus: UserStatus | null;
   isWorkingNow: boolean;
@@ -500,10 +502,15 @@ export async function listPlatformConsultants(params?: {
 
   const orgMap = new Map(orgs.map(o => [o._id.toHexString(), o]));
   const userByConsultantId = new Map<string, MongoUser>();
-  const userByEmail = new Map<string, MongoUser>();
+  const userByOrgAndEmail = new Map<string, MongoUser>();
   for (const u of users) {
     if (u.consultantId) userByConsultantId.set(u.consultantId.toHexString(), u);
-    if (u.email) userByEmail.set(u.email.trim().toLowerCase(), u);
+    if (u.email && !u.consultantId) {
+      userByOrgAndEmail.set(
+        `${u.organizationId?.toHexString() ?? ""}:${u.email.trim().toLowerCase()}`,
+        u
+      );
+    }
   }
 
   const attendanceByUserId = new Map<string, AttendanceDocument>();
@@ -542,10 +549,14 @@ export async function listPlatformConsultants(params?: {
     const cid = c._id.toHexString();
     const orgId = c.organizationId?.toHexString() ?? null;
     const org = orgId ? orgMap.get(orgId) : undefined;
+    const assignedUser = userByConsultantId.get(cid);
     const linkedUser =
-      userByConsultantId.get(cid) ??
-      userByEmail.get(c.email.trim().toLowerCase()) ??
-      null;
+      assignedUser &&
+      (assignedUser.organizationId?.toHexString() ?? null) === orgId
+        ? assignedUser
+        : (userByOrgAndEmail.get(
+            `${orgId ?? ""}:${c.email.trim().toLowerCase()}`
+          ) ?? null);
     const uid = linkedUser?._id.toHexString() ?? null;
     const activeAtt = uid ? attendanceByUserId.get(uid) : undefined;
     const isOnline = uid ? Boolean(activeAtt) || onlineUserIds.has(uid) : false;
@@ -569,6 +580,7 @@ export async function listPlatformConsultants(params?: {
       billingRate: c.billingRate,
       currency: c.currency,
       userId: uid,
+      assignedUserId: assignedUser?._id.toHexString() ?? null,
       userRole: linkedUser?.role ?? null,
       userStatus: linkedUser?.status ?? null,
       isWorkingNow: Boolean(activeAtt),
@@ -809,8 +821,24 @@ export async function platformUpdateUser(
     });
   }
 
+  const membershipChanged =
+    nextRole !== target.role || nextOrgId !== target.organizationId;
   const nextMembership: MembershipStatus =
-    nextRole === "superadmin" || nextOrgId ? "active" : "unassigned";
+    !membershipChanged && target.membershipStatus
+      ? target.membershipStatus
+      : nextRole === "superadmin" || nextOrgId
+        ? "active"
+        : "unassigned";
+
+  const assignedConsultantId =
+    nextConsultantId && !membershipChanged && input.consultantId === undefined
+      ? objectId(nextConsultantId)
+      : await validateConsultantAssignment(
+          db,
+          nextConsultantId,
+          nextOrgId ? objectId(nextOrgId) : null,
+          objectId(input.userId)
+        );
 
   await collection<MongoUser>(db, "users").updateOne(
     { _id: objectId(input.userId) },
@@ -819,7 +847,7 @@ export async function platformUpdateUser(
         role: nextRole,
         status: nextStatus,
         organizationId: nextOrgId ? objectId(nextOrgId) : null,
-        consultantId: nextConsultantId ? objectId(nextConsultantId) : null,
+        consultantId: assignedConsultantId,
         membershipStatus: nextMembership,
         updatedAt: new Date(),
       },
@@ -1045,7 +1073,7 @@ export async function listPlatformAttendance(params?: {
       organizationId: orgId,
       organizationName:
         org?.name ??
-        (u.role === "superadmin" ? "Nexcore Platform" : "Unassigned"),
+        (u.role === "superadmin" ? "UtilityQ Platform" : "Unassigned"),
       organizationSlug: org?.slug ?? "",
       consultantId,
       consultantName: consultant

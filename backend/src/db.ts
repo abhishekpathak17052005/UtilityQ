@@ -2,6 +2,7 @@ import {
   collection,
   getMongoDb,
   objectId,
+  type ConsultantDocument,
   type MongoUser,
   type MongoOrganization,
   type MongoJoinRequest,
@@ -22,10 +23,42 @@ import type {
 } from "./types";
 import { ENV } from "./core/env";
 import { hashPassword, normalizeEmail } from "./password";
-import { ObjectId, type Filter } from "mongodb";
+import { MongoServerError, ObjectId, type Db, type Filter } from "mongodb";
+import { TRPCError } from "@trpc/server";
+import { parseRecordId } from "./dbHelpers";
 
 export async function getDb() {
   return getMongoDb();
+}
+
+export async function validateConsultantAssignment(
+  db: Db,
+  consultantId: string | null | undefined,
+  organizationId: ObjectId | null,
+  userId?: ObjectId
+) {
+  if (!consultantId) return null;
+  const id = parseRecordId(consultantId);
+  const profile = await collection<ConsultantDocument>(
+    db,
+    "consultants"
+  ).findOne({ _id: id, organizationId });
+  if (!profile) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Choose a consultant record from this organization.",
+    });
+  }
+  const linkedUser = await collection<MongoUser>(db, "users").findOne({
+    consultantId: id,
+  });
+  if (linkedUser && !linkedUser._id.equals(userId)) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "This consultant is already linked to another user.",
+    });
+  }
+  return id;
 }
 
 function toUser(record: MongoUser): User {
@@ -240,12 +273,14 @@ export async function createPasswordUser(params: {
   const openId = `local_${userId.toHexString()}`;
   const employeeId = `NX-${userId.toHexString().slice(-12).toUpperCase()}`;
 
-  const assignedConsultantId = params.consultantId
-    ? objectId(params.consultantId)
-    : null;
   const assignedOrgId = params.organizationId
     ? objectId(params.organizationId)
     : null;
+  const assignedConsultantId = await validateConsultantAssignment(
+    db,
+    params.consultantId,
+    assignedOrgId
+  );
 
   const newUser: MongoUser = {
     _id: userId,
@@ -267,7 +302,19 @@ export async function createPasswordUser(params: {
     lastSignedIn: now,
   };
 
-  await collection<MongoUser>(db, "users").insertOne(newUser);
+  try {
+    await collection<MongoUser>(db, "users").insertOne(newUser);
+  } catch (error) {
+    if (error instanceof MongoServerError && error.code === 11000) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: error.keyPattern?.consultantId
+          ? "This consultant is already linked to another user."
+          : "A user with this email address already exists.",
+      });
+    }
+    throw error;
+  }
   return toUser(newUser);
 }
 
@@ -358,19 +405,27 @@ export async function listUsers(organizationId?: string): Promise<User[]> {
 export async function setUserRole(
   targetUserId: string,
   role: UserRole,
-  consultantId?: string | null
+  consultantId?: string | null,
+  organizationId?: string | null
 ): Promise<User> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
   const targetId = objectId(targetUserId);
+  const scope = organizationId
+    ? { organizationId: parseRecordId(organizationId) }
+    : {};
+  const targetFilter = { _id: targetId, ...scope };
   const assignedConsultantId =
     consultantId === undefined
       ? undefined
-      : consultantId === null
-        ? null
-        : objectId(consultantId);
+      : await validateConsultantAssignment(
+          db,
+          consultantId,
+          scope.organizationId ?? null,
+          targetId
+        );
   const result = await collection<MongoUser>(db, "users").findOneAndUpdate(
-    { _id: targetId },
+    targetFilter,
     {
       $set: {
         role,
@@ -707,6 +762,7 @@ export async function approveJoinRequest(params: {
   reviewerAdminId: string;
   assignedRole: UserRole;
   consultantId?: string | null;
+  organizationId?: string | null;
 }): Promise<JoinRequest> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
@@ -734,7 +790,9 @@ export async function approveJoinRequest(params: {
   // Load and atomically verify request is still PENDING (scoped unless superadmin)
   const now = new Date();
   const requestFilter: Filter<MongoJoinRequest> = { _id: reqKey };
-  if (!isSuperadmin && reviewer.organizationId) {
+  if (isSuperadmin && params.organizationId) {
+    requestFilter.organizationId = parseRecordId(params.organizationId);
+  } else if (!isSuperadmin && reviewer.organizationId) {
     requestFilter.organizationId = reviewer.organizationId;
   }
   const request = await collection<MongoJoinRequest>(
@@ -753,12 +811,16 @@ export async function approveJoinRequest(params: {
     );
   }
 
-  const assignedConsultantId = params.consultantId
-    ? objectId(params.consultantId)
-    : null;
+  const assignedConsultantId = await validateConsultantAssignment(
+    db,
+    params.consultantId,
+    request.organizationId,
+    request.userId
+  );
 
   // Update join request
-  await collection<MongoJoinRequest>(db, "organizationJoinRequests").updateOne(
+  const requests = collection<MongoJoinRequest>(db, "organizationJoinRequests");
+  const approval = await requests.updateOne(
     { _id: reqKey, status: "PENDING" },
     {
       $set: {
@@ -769,20 +831,53 @@ export async function approveJoinRequest(params: {
       },
     }
   );
+  if (!approval.modifiedCount)
+    throw new Error("This request has already been reviewed.");
 
   // Activate member account
-  await collection<MongoUser>(db, "users").updateOne(
-    { _id: request.userId },
-    {
-      $set: {
+  try {
+    const activation = await collection<MongoUser>(db, "users").updateOne(
+      {
+        _id: request.userId,
         organizationId: request.organizationId,
-        membershipStatus: "active",
-        role: params.assignedRole,
-        consultantId: assignedConsultantId,
-        updatedAt: now,
+        membershipStatus: "pending",
       },
+      {
+        $set: {
+          membershipStatus: "active",
+          role: params.assignedRole,
+          consultantId: assignedConsultantId,
+          updatedAt: now,
+        },
+      }
+    );
+    if (!activation.matchedCount) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "The applicant is no longer pending in this organization.",
+      });
     }
-  );
+  } catch (error) {
+    await requests.updateOne(
+      {
+        _id: reqKey,
+        status: "APPROVED",
+        reviewedBy: reviewerKey,
+        reviewedAt: now,
+      },
+      {
+        $set: { status: "PENDING", updatedAt: request.updatedAt },
+        $unset: { reviewedBy: "", reviewedAt: "" },
+      }
+    );
+    if (error instanceof MongoServerError && error.code === 11000) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "This consultant is already linked to another user.",
+      });
+    }
+    throw error;
+  }
 
   const org = await collection<MongoOrganization>(db, "organizations").findOne({
     _id: request.organizationId,
@@ -809,6 +904,7 @@ export async function rejectJoinRequest(params: {
   requestId: string;
   reviewerAdminId: string;
   reason?: string | null;
+  organizationId?: string | null;
 }): Promise<JoinRequest> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
@@ -829,7 +925,9 @@ export async function rejectJoinRequest(params: {
   }
 
   const requestFilter: Filter<MongoJoinRequest> = { _id: reqKey };
-  if (!isSuperadmin && reviewer.organizationId) {
+  if (isSuperadmin && params.organizationId) {
+    requestFilter.organizationId = parseRecordId(params.organizationId);
+  } else if (!isSuperadmin && reviewer.organizationId) {
     requestFilter.organizationId = reviewer.organizationId;
   }
   const request = await collection<MongoJoinRequest>(
@@ -851,7 +949,10 @@ export async function rejectJoinRequest(params: {
   const now = new Date();
   const reason = params.reason?.trim() || null;
 
-  await collection<MongoJoinRequest>(db, "organizationJoinRequests").updateOne(
+  const rejection = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).updateOne(
     { _id: reqKey, status: "PENDING" },
     {
       $set: {
@@ -863,10 +964,16 @@ export async function rejectJoinRequest(params: {
       },
     }
   );
+  if (!rejection.modifiedCount)
+    throw new Error("This request has already been reviewed.");
 
   // Set user membership to rejected
   await collection<MongoUser>(db, "users").updateOne(
-    { _id: request.userId },
+    {
+      _id: request.userId,
+      organizationId: request.organizationId,
+      membershipStatus: "pending",
+    },
     {
       $set: {
         membershipStatus: "rejected",
@@ -924,7 +1031,10 @@ export async function withdrawJoinRequest(params: {
   }
 
   const now = new Date();
-  await collection<MongoJoinRequest>(db, "organizationJoinRequests").updateOne(
+  const withdrawal = await collection<MongoJoinRequest>(
+    db,
+    "organizationJoinRequests"
+  ).updateOne(
     { _id: reqKey, status: "PENDING" },
     {
       $set: {
@@ -933,10 +1043,16 @@ export async function withdrawJoinRequest(params: {
       },
     }
   );
+  if (!withdrawal.modifiedCount)
+    throw new Error("This request has already been reviewed.");
 
   // Reset user to unassigned
   await collection<MongoUser>(db, "users").updateOne(
-    { _id: userKey },
+    {
+      _id: userKey,
+      organizationId: request.organizationId,
+      membershipStatus: "pending",
+    },
     {
       $set: {
         organizationId: null,
@@ -1093,7 +1209,7 @@ export async function promoteOrCreateSuperadmin(params: {
   }
 
   return createPasswordUser({
-    name: params.name?.trim() || "Nexcore Superadmin",
+    name: params.name?.trim() || "UtilityQ Superadmin",
     email: normalized,
     password: params.password,
     role: "superadmin",

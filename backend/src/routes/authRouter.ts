@@ -40,6 +40,7 @@ import {
 } from "../db";
 import { sendPasswordChangeCodeEmail, sendPasswordResetEmail } from "../email";
 import { normalizeEmail, verifyPassword } from "../password";
+import { getOrganizationAdminOverview } from "../organizationAdminDb";
 import { clearDistributedRateLimit, consumeRateLimit } from "../rateLimiter";
 import { userRole, userStatus } from "./schemas";
 
@@ -504,6 +505,9 @@ export const organizationsRouter = router({
     if (!ctx.user.organizationId) return null;
     return getOrganizationById(ctx.user.organizationId);
   }),
+  adminOverview: adminProcedure.query(({ ctx }) =>
+    getOrganizationAdminOverview(ctx.user)
+  ),
   update: adminProcedure
     .input(
       z.object({
@@ -633,8 +637,10 @@ export const joinRequestsRouter = router({
           reviewerAdminId: ctx.user.id,
           assignedRole: input.assignedRole,
           consultantId: input.consultantId,
+          organizationId: ctx.user.organizationId,
         });
       } catch (error) {
+        if (error instanceof TRPCError) throw error;
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
@@ -663,6 +669,7 @@ export const joinRequestsRouter = router({
           requestId: input.requestId,
           reviewerAdminId: ctx.user.id,
           reason: input.reason,
+          organizationId: ctx.user.organizationId,
         });
       } catch (error) {
         throw new TRPCError({
@@ -730,6 +737,7 @@ export const usersRouter = router({
           membershipStatus: ctx.user.organizationId ? "active" : "unassigned",
         });
       } catch (error) {
+        if (error instanceof TRPCError) throw error;
         throw new TRPCError({
           code: "BAD_REQUEST",
           message:
@@ -768,7 +776,6 @@ export const usersRouter = router({
       }
       if (
         ctx.user.organizationId &&
-        target.organizationId &&
         ctx.user.organizationId !== target.organizationId
       ) {
         throw new TRPCError({
@@ -776,7 +783,12 @@ export const usersRouter = router({
           message: "Cannot manage users of another organization.",
         });
       }
-      return setUserRole(input.userId, input.role, input.consultantId);
+      return setUserRole(
+        input.userId,
+        input.role,
+        input.consultantId,
+        target.organizationId
+      );
     }),
   setStatus: adminProcedure
     .input(z.object({ userId: z.string().min(1), status: userStatus }))
@@ -798,7 +810,6 @@ export const usersRouter = router({
       }
       if (
         ctx.user.organizationId &&
-        target.organizationId &&
         ctx.user.organizationId !== target.organizationId
       ) {
         throw new TRPCError({

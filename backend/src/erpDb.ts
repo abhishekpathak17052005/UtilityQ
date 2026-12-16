@@ -1,5 +1,5 @@
 import { TRPCError } from "@trpc/server";
-import { ObjectId, type Filter } from "mongodb";
+import { MongoServerError, ObjectId, type Filter } from "mongodb";
 import {
   collection,
   getMongoClient,
@@ -308,6 +308,24 @@ function mongoError(error: unknown, fallback: string): never {
   throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: fallback });
 }
 
+function consultantWriteError(error: unknown, fallback: string): never {
+  if (error instanceof MongoServerError && error.code === 11000) {
+    if (error.keyPattern?.employeeCode) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "This employee code is already in use in this organization.",
+      });
+    }
+    if (error.keyPattern?.email) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: "This work email is already in use in this organization.",
+      });
+    }
+  }
+  return mongoError(error, fallback);
+}
+
 export async function listConsultants(actor: User) {
   const db = await requireMongoDb();
   const rows = await collection<ConsultantDocument>(db, "consultants")
@@ -341,10 +359,7 @@ export async function createConsultant(input: ConsultantInput, actor?: User) {
   const now = new Date();
   const orgId = actor?.organizationId ? recordId(actor.organizationId) : null;
   try {
-    const result = await collection<ConsultantDocument>(
-      db,
-      "consultants"
-    ).insertOne({
+    const record: ConsultantDocument = {
       _id: new ObjectId(),
       organizationId: orgId,
       ...input,
@@ -356,13 +371,14 @@ export async function createConsultant(input: ConsultantInput, actor?: User) {
       department: trim(input.department),
       createdAt: now,
       updatedAt: now,
-    });
-    return getConsultant(
-      id(result.insertedId),
+    };
+    await collection<ConsultantDocument>(db, "consultants").insertOne(record);
+    return serializeConsultantResponse(
+      record,
       actor ?? ({ role: "admin", consultantId: null } as User)
     );
   } catch (error) {
-    return mongoError(error, "Consultant could not be created.");
+    return consultantWriteError(error, "Consultant could not be created.");
   }
 }
 
@@ -388,6 +404,7 @@ export async function updateConsultant(
       actor,
       current.organizationId ? id(current.organizationId) : null
     );
+  const { billingRate, currency, ...profile } = input;
   try {
     const result = await collection<ConsultantDocument>(
       db,
@@ -396,13 +413,16 @@ export async function updateConsultant(
       { _id: key },
       {
         $set: {
-          ...input,
+          ...profile,
           employeeCode: trim(input.employeeCode),
           firstName: trim(input.firstName),
           lastName: trim(input.lastName),
           email: trim(input.email),
           role: trim(input.role),
           department: trim(input.department),
+          ...(!actor || hasPermission(actor.role, "metrics.financial")
+            ? { billingRate, currency }
+            : {}),
           updatedAt: new Date(),
         },
       }
@@ -417,7 +437,7 @@ export async function updateConsultant(
       actor ?? ({ role: "admin", consultantId: null } as User)
     );
   } catch (error) {
-    return mongoError(error, "Consultant could not be updated.");
+    return consultantWriteError(error, "Consultant could not be updated.");
   }
 }
 
@@ -1601,98 +1621,199 @@ export async function saveWeeklyTimeEntries(
   };
 }
 
-export async function timeEntryMetrics(
-  input: {
-    from?: string;
-    to?: string;
-    consultantId?: string;
-    clientId?: string;
-    projectId?: string;
-  },
-  actor: User
-) {
-  const db = await requireMongoDb();
-  const filter: Filter<TimeEntryDocument> = {
-    status: { $in: ["Submitted", "Approved"] },
-    ...orgFilter(actor),
-  };
-  if (input.from || input.to)
-    filter.workDate = {
-      ...(input.from ? { $gte: input.from } : {}),
-      ...(input.to ? { $lte: input.to } : {}),
-    };
-  if (input.consultantId) {
-    assertRecordScope(actor, input.consultantId);
-    filter.consultantId = recordId(input.consultantId);
-  } else if (actor.role === "consultant") {
-    if (!actor.consultantId)
-      throw new TRPCError({
-        code: "FORBIDDEN",
-        message: "Your account is not assigned to a consultant record.",
-      });
-    filter.consultantId = recordId(actor.consultantId);
-  }
-  if (input.clientId) filter.clientId = recordId(input.clientId);
-  if (input.projectId) filter.projectId = recordId(input.projectId);
+type TimeEntryMetricsInput = {
+  from?: string;
+  to?: string;
+  consultantId?: string;
+  clientId?: string;
+  projectId?: string;
+};
 
-  const rows = await collection<TimeEntryDocument>(db, "timeEntries")
-    .find(filter)
-    .toArray();
-  const result = {
+type MetricsGroup = "consultantId" | "projectId";
+type RevenueByCurrency = Partial<Record<CurrencyCode, number>>;
+
+function emptyTimeEntryMetrics() {
+  return {
+    loggedHours: 0,
+    submittedHours: 0,
     billableHours: 0,
     nonBillableHours: 0,
     approvedBillableHours: 0,
     approvedNonBillableHours: 0,
     pendingApproval: 0,
-    estimatedRevenueByCurrency: {} as Partial<Record<CurrencyCode, number>>,
-    approvedEstimatedRevenueByCurrency: {} as Partial<
-      Record<CurrencyCode, number>
-    >,
+    estimatedRevenueByCurrency: {} as RevenueByCurrency,
+    approvedEstimatedRevenueByCurrency: {} as RevenueByCurrency,
   };
-
-  for (const row of rows) {
-    const isApproved = row.status === "Approved";
-    if (row.billingClassification === "Billable") {
-      result.billableHours += row.hours;
-      if (isApproved) result.approvedBillableHours += row.hours;
-      if (row.currency && row.billingRateSnapshot != null) {
-        const rev = row.hours * row.billingRateSnapshot;
-        result.estimatedRevenueByCurrency[row.currency] =
-          (result.estimatedRevenueByCurrency[row.currency] ?? 0) + rev;
-        if (isApproved) {
-          result.approvedEstimatedRevenueByCurrency[row.currency] =
-            (result.approvedEstimatedRevenueByCurrency[row.currency] ?? 0) +
-            rev;
-        }
-      }
-    } else {
-      result.nonBillableHours += row.hours;
-      if (isApproved) result.approvedNonBillableHours += row.hours;
-    }
-    if (row.status === "Submitted") result.pendingApproval += 1;
-  }
-
-  // Round currency totals to 2 decimal places
-  for (const curr of Object.keys(
-    result.estimatedRevenueByCurrency
-  ) as CurrencyCode[]) {
-    if (result.estimatedRevenueByCurrency[curr]) {
-      result.estimatedRevenueByCurrency[curr] =
-        Math.round(result.estimatedRevenueByCurrency[curr]! * 100) / 100;
-    }
-    if (result.approvedEstimatedRevenueByCurrency[curr]) {
-      result.approvedEstimatedRevenueByCurrency[curr] =
-        Math.round(result.approvedEstimatedRevenueByCurrency[curr]! * 100) /
-        100;
-    }
-  }
-
-  if (!hasPermission(actor.role, "metrics.financial")) {
-    result.estimatedRevenueByCurrency = {};
-    result.approvedEstimatedRevenueByCurrency = {};
-  }
-  return result;
 }
+
+type TimeEntryMetrics = ReturnType<typeof emptyTimeEntryMetrics>;
+type TimeEntryMetricRow = {
+  _id: {
+    scope: ObjectId | null;
+    status: TimeEntryStatus;
+    classification: BillingClassification;
+    currency: CurrencyCode | null;
+  };
+  hours: number;
+  count: number;
+  revenue?: number;
+};
+
+function accumulateTimeEntryMetrics(
+  result: TimeEntryMetrics,
+  row: TimeEntryMetricRow
+) {
+  const { status, classification, currency } = row._id;
+  result.loggedHours += row.hours;
+  if (status !== "Approved" && status !== "Submitted") return;
+
+  if (status === "Submitted") {
+    result.pendingApproval += row.count;
+    result.submittedHours += row.hours;
+  }
+  if (classification === "Billable") {
+    result.billableHours += row.hours;
+    if (status === "Approved") result.approvedBillableHours += row.hours;
+    if (currency && row.revenue != null) {
+      result.estimatedRevenueByCurrency[currency] =
+        (result.estimatedRevenueByCurrency[currency] ?? 0) + row.revenue;
+      if (status === "Approved") {
+        result.approvedEstimatedRevenueByCurrency[currency] =
+          (result.approvedEstimatedRevenueByCurrency[currency] ?? 0) +
+          row.revenue;
+      }
+    }
+  } else {
+    result.nonBillableHours += row.hours;
+    if (status === "Approved") result.approvedNonBillableHours += row.hours;
+  }
+}
+
+function roundTimeEntryRevenue(metrics: TimeEntryMetrics) {
+  for (const amounts of [
+    metrics.estimatedRevenueByCurrency,
+    metrics.approvedEstimatedRevenueByCurrency,
+  ]) {
+    for (const currency of Object.keys(amounts) as CurrencyCode[]) {
+      amounts[currency] = Math.round(amounts[currency]! * 100) / 100;
+    }
+  }
+}
+
+async function aggregateTimeEntryMetrics(
+  input: TimeEntryMetricsInput,
+  actor: User,
+  groupBy?: MetricsGroup
+) {
+  const filter: Filter<TimeEntryDocument> =
+    actor.organizationId || actor.role === "superadmin"
+      ? orgFilter(actor)
+      : { organizationId: null };
+  if (!groupBy) filter.status = { $in: ["Submitted", "Approved"] };
+  if (input.from || input.to) {
+    filter.workDate = {
+      ...(input.from ? { $gte: input.from } : {}),
+      ...(input.to ? { $lte: input.to } : {}),
+    };
+  }
+  if (input.consultantId) {
+    assertRecordScope(actor, input.consultantId);
+    filter.consultantId = recordId(input.consultantId);
+  } else if (actor.role === "consultant") {
+    if (!actor.consultantId) {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message: "Your account is not assigned to a consultant record.",
+      });
+    }
+    filter.consultantId = recordId(actor.consultantId);
+  }
+  if (input.clientId) filter.clientId = recordId(input.clientId);
+  if (input.projectId) filter.projectId = recordId(input.projectId);
+
+  const canViewRevenue = hasPermission(actor.role, "metrics.financial");
+  const hasBillableRevenue = {
+    $and: [
+      { $in: ["$status", ["Approved", "Submitted"]] },
+      { $eq: ["$billingClassification", "Billable"] },
+      { $ne: [{ $ifNull: ["$billingRateSnapshot", null] }, null] },
+      { $not: [{ $in: [{ $ifNull: ["$currency", null] }, [null, ""]] }] },
+    ],
+  };
+  const db = await requireMongoDb();
+  const rows = await collection<TimeEntryDocument>(db, "timeEntries")
+    .aggregate<TimeEntryMetricRow>([
+      { $match: filter },
+      {
+        $group: {
+          _id: {
+            scope: groupBy ? "$" + groupBy : null,
+            status: "$status",
+            classification: "$billingClassification",
+            currency: canViewRevenue
+              ? { $cond: [hasBillableRevenue, "$currency", null] }
+              : null,
+          },
+          hours: { $sum: "$hours" },
+          count: { $sum: 1 },
+          ...(canViewRevenue
+            ? {
+                revenue: {
+                  $sum: {
+                    $cond: [
+                      hasBillableRevenue,
+                      { $multiply: ["$hours", "$billingRateSnapshot"] },
+                      0,
+                    ],
+                  },
+                },
+              }
+            : {}),
+        },
+      },
+    ])
+    .toArray();
+
+  const total = emptyTimeEntryMetrics();
+  const groups = new Map<string, TimeEntryMetrics>();
+  for (const row of rows) {
+    accumulateTimeEntryMetrics(total, row);
+    if (row._id.scope) {
+      const key = id(row._id.scope);
+      const metrics = groups.get(key) ?? emptyTimeEntryMetrics();
+      accumulateTimeEntryMetrics(metrics, row);
+      groups.set(key, metrics);
+    }
+  }
+  roundTimeEntryRevenue(total);
+  for (const metrics of groups.values()) roundTimeEntryRevenue(metrics);
+  return { total, byId: Object.fromEntries(groups) };
+}
+
+export async function timeEntryMetrics(
+  input: TimeEntryMetricsInput,
+  actor: User
+) {
+  const { total } = await aggregateTimeEntryMetrics(input, actor);
+  return {
+    billableHours: total.billableHours,
+    nonBillableHours: total.nonBillableHours,
+    approvedBillableHours: total.approvedBillableHours,
+    approvedNonBillableHours: total.approvedNonBillableHours,
+    pendingApproval: total.pendingApproval,
+    estimatedRevenueByCurrency: total.estimatedRevenueByCurrency,
+    approvedEstimatedRevenueByCurrency:
+      total.approvedEstimatedRevenueByCurrency,
+  };
+}
+
+export function groupedTimeEntryMetrics(
+  input: TimeEntryMetricsInput & { groupBy: MetricsGroup },
+  actor: User
+) {
+  return aggregateTimeEntryMetrics(input, actor, input.groupBy);
+}
+
 export async function listApprovalHistory(value: string, actor: User) {
   const db = await requireMongoDb();
   const entry = await collection<TimeEntryDocument>(db, "timeEntries").findOne({

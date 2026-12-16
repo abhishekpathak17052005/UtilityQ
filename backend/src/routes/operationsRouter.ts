@@ -100,6 +100,20 @@ export const projectsRouter = router({
   ),
 });
 
+const timeEntryMetricsInput = z.object({
+  from: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  to: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
+  consultantId: z.string().optional(),
+  clientId: z.string().optional(),
+  projectId: z.string().optional(),
+});
+
 export const timeEntriesRouter = router({
   list: permissionProcedure("time.read")
     .input(
@@ -189,24 +203,15 @@ export const timeEntriesRouter = router({
     erp.listWorkOptions(ctx.user)
   ),
   metrics: permissionProcedure("metrics.utilization")
-    .input(
-      z
-        .object({
-          from: z
-            .string()
-            .regex(/^\d{4}-\d{2}-\d{2}$/)
-            .optional(),
-          to: z
-            .string()
-            .regex(/^\d{4}-\d{2}-\d{2}$/)
-            .optional(),
-          consultantId: z.string().optional(),
-          clientId: z.string().optional(),
-          projectId: z.string().optional(),
-        })
-        .default({})
-    )
+    .input(timeEntryMetricsInput.default({}))
     .query(({ ctx, input }) => erp.timeEntryMetrics(input, ctx.user)),
+  groupedMetrics: permissionProcedure("metrics.utilization")
+    .input(
+      timeEntryMetricsInput.extend({
+        groupBy: z.enum(["consultantId", "projectId"]),
+      })
+    )
+    .query(({ ctx, input }) => erp.groupedTimeEntryMetrics(input, ctx.user)),
 });
 
 export const alertsRouter = router({

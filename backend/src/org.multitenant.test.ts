@@ -9,6 +9,7 @@ import {
   type MongoUser,
   type MongoJoinRequest,
   type MongoNotification,
+  type TimeEntryDocument,
 } from "./mongo";
 import * as erp from "./erpDb";
 import type { User } from "./types";
@@ -371,6 +372,176 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       ).rejects.toThrow(
         /Cross-organization data access is strictly prohibited/i
       );
+    });
+
+    it("allows multiple consultants and keeps directory uniqueness within each organization", async () => {
+      const directoryA = makeCaller(adminA).consultants;
+      const directoryB = makeCaller(adminB).consultants;
+      const input = {
+        employeeCode: "CONS-001",
+        firstName: "First",
+        lastName: "Consultant",
+        email: `consultant-${runId}@example.test`,
+        role: "Consultant",
+        department: "Delivery",
+        employmentStatus: "Active" as const,
+        weeklyCapacityHours: 40,
+        billingRate: 100,
+        currency: "USD" as const,
+        startDate: "2026-01-01",
+      };
+
+      const otherOrg = await directoryB.create(input);
+      const first = await directoryA.create(input);
+      const second = await directoryA.create({
+        ...input,
+        employeeCode: "CONS-002",
+        email: `second-${runId}@example.test`,
+      });
+      await expect(
+        directoryA.create({ ...input, email: `new-${runId}@example.test` })
+      ).rejects.toThrow(/employee code/i);
+      await expect(
+        directoryA.update({
+          id: second.id,
+          data: { ...input, employeeCode: second.employeeCode },
+        })
+      ).rejects.toThrow(/work email/i);
+      expect((await directoryA.list()).map(row => row.id)).toEqual(
+        expect.arrayContaining([first.id, second.id])
+      );
+      expect((await directoryA.list()).map(row => row.id)).not.toContain(
+        otherOrg.id
+      );
+      await expect(
+        makeCaller(adminA).users.create({
+          name: "Another User",
+          email: `other-${runId}@example.test`,
+          password: "Password123!",
+          role: "consultant",
+          consultantId: otherOrg.id,
+        })
+      ).rejects.toThrow(/this organization/i);
+    });
+
+    it("returns an admin-only overview with projects and counts scoped to the organization", async () => {
+      const callerA = makeCaller(adminA);
+      const project = await callerA.projects.create({
+        clientId: clientA.id,
+        name: "Delivery",
+        status: "Active",
+        billingCurrency: "USD",
+      });
+      await makeCaller(adminB).projects.create({
+        clientId: clientB.id,
+        name: "Other Organization",
+        status: "On hold",
+        billingCurrency: "EUR",
+      });
+
+      const overview = await callerA.organizations.adminOverview();
+      expect(overview).toMatchObject({
+        organization: { id: orgA.id },
+        activeProjects: 1,
+        projectsOnHold: 0,
+        activeConsultants: 2,
+        projects: [{ id: project.id, clientName: clientA.name }],
+      });
+      await expect(
+        makeCaller({ ...adminA, role: "manager" }).organizations.adminOverview()
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        makeCaller({
+          ...adminA,
+          role: "superadmin",
+          organizationId: null,
+        }).organizations.adminOverview()
+      ).rejects.toThrow(/select an organization/i);
+    });
+
+    it("groups time metrics without including other tenants or exposing unauthorized revenue", async () => {
+      const db = await requireMongoDb();
+      const entries = collection<TimeEntryDocument>(db, "timeEntries");
+      const consultantA = new ObjectId();
+      const consultantB = new ObjectId();
+      const consultantC = new ObjectId();
+      const projectA = new ObjectId();
+      const makeEntry = (
+        fields: Partial<TimeEntryDocument>
+      ): TimeEntryDocument => ({
+        _id: new ObjectId(),
+        organizationId: new ObjectId(orgA.id),
+        consultantId: consultantA,
+        clientId: new ObjectId(clientA.id),
+        projectId: projectA,
+        workDate: "2026-06-15",
+        description: "Grouped analytics test",
+        hours: 2,
+        status: "Approved",
+        billingClassification: "Billable",
+        currency: "USD",
+        billingRateSnapshot: 100,
+        createdBy: new ObjectId(adminA.id),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        submittedAt: null,
+        reviewedAt: null,
+        reviewedBy: null,
+        rejectionReason: null,
+        ...fields,
+      });
+      const fixtures = [
+        makeEntry({}),
+        makeEntry({ hours: 3, status: "Submitted", currency: "EUR" }),
+        makeEntry({ hours: 4, status: "Draft" }),
+        makeEntry({
+          hours: 5,
+          billingClassification: "Non-billable",
+          currency: null,
+        }),
+        makeEntry({
+          consultantId: consultantB,
+          projectId: new ObjectId(),
+          hours: 7,
+        }),
+        makeEntry({
+          organizationId: new ObjectId(orgB.id),
+          consultantId: consultantC,
+          hours: 10,
+        }),
+      ];
+      await entries.insertMany(fixtures);
+      try {
+        const range = { from: "2026-06-01", to: "2026-06-30" };
+        const grouped = await makeCaller(adminA).timeEntries.groupedMetrics({
+          ...range,
+          groupBy: "projectId",
+        });
+        expect(grouped.byId[projectA.toHexString()]).toMatchObject({
+          loggedHours: 14,
+          submittedHours: 3,
+          approvedBillableHours: 2,
+          approvedNonBillableHours: 5,
+          estimatedRevenueByCurrency: { USD: 200, EUR: 300 },
+          approvedEstimatedRevenueByCurrency: { USD: 200 },
+        });
+        expect(grouped.total.loggedHours).toBe(21);
+        const own = await makeCaller({
+          ...adminA,
+          role: "consultant",
+          consultantId: consultantA.toHexString(),
+        }).timeEntries.groupedMetrics({ ...range, groupBy: "consultantId" });
+        expect(Object.keys(own.byId)).toEqual([consultantA.toHexString()]);
+        expect(own.total.loggedHours).toBe(14);
+        expect(own.total.estimatedRevenueByCurrency).toEqual({});
+        expect(
+          own.byId[consultantA.toHexString()].approvedEstimatedRevenueByCurrency
+        ).toEqual({});
+      } finally {
+        await entries.deleteMany({
+          _id: { $in: fixtures.map(entry => entry._id) },
+        });
+      }
     });
   });
 });

@@ -45,6 +45,9 @@ export const retainersRouter = router({
   alerts: permissionProcedure("clients.read").query(({ ctx }) =>
     retainerDb.getRetainerAlerts(ctx.user)
   ),
+  insights: permissionProcedure("clients.read").query(({ ctx }) =>
+    retainerDb.getRetainerInsights(ctx.user)
+  ),
 });
 
 export const invoicesRouter = router({
