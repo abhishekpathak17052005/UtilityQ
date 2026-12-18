@@ -457,45 +457,45 @@ const PAGES_DATA: Record<string, PageContent> = {
   "security-privacy": {
     id: "security-privacy",
     category: "resources",
-    title: "Security, ISO 27001 & GDPR Policy",
-    eyebrow: "Enterprise Compliance",
+    title: "Security & Privacy Overview",
+    eyebrow: "Security Practices",
     tagline:
-      "Rigorous ISO/IEC 27001 certified practices, GDPR privacy compliance, data isolation, and cryptographic defense.",
+      "An overview of application security controls and organization data scoping.",
     imageUrl:
       "https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1200&q=80",
     imageAlt:
       "Secure data center servers and cryptographic shield visualization",
-    badge: "ISO 27001 & GDPR",
+    badge: "Security Overview",
     overview:
-      "At UtilityQ, security is foundational. From tenant-isolated MongoDB queries and PBKDF2 password salting to SameSite CSRF cookies and financial rate redaction, our architecture adheres to enterprise data protection mandates.",
+      "UtilityQ implements application controls such as organization-scoped data access, password hashing, secure session cookies, and role-based financial data access. These controls do not constitute a certification or compliance attestation.",
     keyMetrics: [
       {
-        label: "Certifications",
-        value: "ISO 27001",
-        detail: "Information security management",
+        label: "Certification",
+        value: "Not stated",
+        detail: "No certification is represented here",
       },
       {
-        label: "Privacy Status",
-        value: "GDPR Ready",
-        detail: "European data protection standard",
+        label: "Privacy",
+        value: "Review needed",
+        detail: "Assess your obligations before use",
       },
       {
-        label: "Encryption",
-        value: "TLS 1.3 / AES-256",
-        detail: "In-transit and at-rest protection",
+        label: "Product status",
+        value: "Under review",
+        detail: "Complete independent verification before relying on controls",
       },
     ],
     features: [
       {
-        title: "ISO 27001 Certified Controls",
+        title: "Application Access Controls",
         description:
-          "Strict access control, annual penetration testing, least-privilege role matrices, and comprehensive audit logs.",
+          "Role-based access controls are implemented in the application. This page makes no claim of independent certification or penetration testing.",
         icon: ShieldCheck,
       },
       {
-        title: "GDPR Data Subject Rights",
+        title: "Privacy Considerations",
         description:
-          "Comprehensive data portability, privacy-by-design architecture, and strict tenant confidentiality guarantees.",
+          "Review applicable privacy obligations and the product’s data handling before entering personal information.",
         icon: Shield,
       },
       {
@@ -1241,16 +1241,16 @@ export default function PublicInfoPage({
                 </div>
               </div>
               <p className="footer-desc">
-                UtilityQ is an ISO 27001 certified and GDPR compliant enterprise
-                operations platform adhering to the highest standards of data
-                security, multi-tenant isolation, and financial governance.
+                UtilityQ provides consultant operations tools with
+                organization-scoped data access and role-based controls. Review
+                your organization’s requirements before storing sensitive data.
               </p>
               <div className="footer-badges-row">
                 <span className="footer-badge-seal footer-badge-gdpr">
-                  <Shield size={13} /> GDPR Compliant
+                  <Shield size={13} /> Organization Scoped
                 </span>
                 <span className="footer-badge-seal footer-badge-iso">
-                  <Award size={13} /> ISO 27001 Certified
+                  <Award size={13} /> Role Based Access
                 </span>
               </div>
             </div>
@@ -1342,26 +1342,9 @@ export default function PublicInfoPage({
               <h4 className="footer-col-title">Sign Up</h4>
               <div className="footer-title-bar" />
               <div className="footer-contact-info">
-                <address>
-                  UtilityQ Global HQ
-                  <br />
-                  5273 Prospect Rd #305
-                  <br />
-                  San Jose, CA 95129
-                </address>
-                <div>
-                  <a
-                    href="mailto:info@nexcore.io"
-                    className="footer-contact-link"
-                  >
-                    info@nexcore.io
-                  </a>
-                </div>
-                <div>
-                  <a href="tel:+14083421700" className="footer-contact-link">
-                    +1 (408) 342-1700
-                  </a>
-                </div>
+                <p>
+                  For account support, contact your organization administrator.
+                </p>
               </div>
             </div>
           </div>
@@ -1371,7 +1354,7 @@ export default function PublicInfoPage({
               © 2026 UtilityQ All rights reserved. Built for
               strict financial integrity.
             </span>
-            <span>Version 1.0.0 · Production Ready</span>
+            <span>Version 1.0.0 · Preview</span>
           </div>
         </div>
       </footer>

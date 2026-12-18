@@ -1229,9 +1229,9 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                 </div>
               </div>
               <p className="footer-desc">
-                UtilityQ is an ISO 27001 certified and GDPR compliant enterprise
-                operations platform adhering to the highest standards of data
-                security, multi-tenant isolation, and financial governance.
+                UtilityQ provides tools for consultant operations, with
+                organization scoping and role-based access controls. Review
+                your organization’s requirements before storing sensitive data.
               </p>
               <div className="footer-social-row">
                 <a
@@ -1262,11 +1262,11 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <div className="footer-badges-row">
                 <span className="footer-badge-seal footer-badge-gdpr">
                   <Shield size={13} />
-                  GDPR Compliant
+                  Organization Scoped
                 </span>
                 <span className="footer-badge-seal footer-badge-iso">
                   <Award size={13} />
-                  ISO 27001 Certified
+                  Role Based Access
                 </span>
               </div>
             </div>
@@ -1338,26 +1338,9 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <h4 className="footer-col-title">Sign Up</h4>
               <div className="footer-title-bar" />
               <div className="footer-contact-info">
-                <address>
-                  UtilityQ Global HQ
-                  <br />
-                  5273 Prospect Rd #305
-                  <br />
-                  San Jose, CA 95129
-                </address>
-                <div>
-                  <a
-                    href="mailto:info@nexcore.io"
-                    className="footer-contact-link"
-                  >
-                    info@nexcore.io
-                  </a>
-                </div>
-                <div>
-                  <a href="tel:+14083421700" className="footer-contact-link">
-                    +1 (408) 342-1700
-                  </a>
-                </div>
+                <p>
+                  For account support, contact your organization administrator.
+                </p>
               </div>
 
               {/* Highlighted Emerald Subscribe Box */}
@@ -1401,7 +1384,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               © 2026 UtilityQ All rights reserved. Built for
               strict financial integrity.
             </span>
-            <span>Version 1.0.0 · Production Ready</span>
+            <span>Version 1.0.0 · Preview</span>
           </div>
         </div>
       </footer>
