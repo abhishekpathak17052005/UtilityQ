@@ -18,6 +18,7 @@ import {
   type ClientRole,
 } from "@/contexts/AuthContext";
 import { Loader2, Lock, ShieldAlert } from "lucide-react";
+import { LoadingScreen } from "@/components/LoadingScreen";
 import type {
   ReportingPeriod,
   Consultant,
@@ -408,28 +409,7 @@ function Router({
       <Route path="/">
         {() => {
           if (loading) {
-            return (
-              <div
-                className="landing-container"
-                style={{
-                  minHeight: "100vh",
-                  display: "grid",
-                  placeItems: "center",
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: "10px",
-                    color: "#38BDF8",
-                  }}
-                >
-                  <Loader2 size={24} className="spin" />
-                  <span>Loading workspace...</span>
-                </div>
-              </div>
-            );
+            return <LoadingScreen message="Loading your workspace" />;
           }
           if (!user) {
             return <LandingPage />;
@@ -994,7 +974,7 @@ function App() {
               logout: handleLogout,
             }}
           >
-            <Suspense fallback={<main className="app-route-loading" aria-busy="true" role="status"><Loader2 className="spin" size={22} /> Loading page…</main>}>
+            <Suspense fallback={<LoadingScreen message="Loading this page" />}>
             <Router
               period={period}
               onPeriodChange={setPeriod}

@@ -1,10 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { LoadingScreen } from "@/components/LoadingScreen";
 
 const ClientApp = dynamic(() => import("./ClientApp"), {
   ssr: false,
-  loading: () => <div className="app-loading" aria-label="Loading dashboard" />,
+  loading: () => <LoadingScreen />,
 });
 
 export default function ClientOnly() {
