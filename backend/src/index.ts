@@ -11,6 +11,7 @@ import {
   startKeepAliveScheduler,
   stopKeepAliveScheduler,
 } from "./keepAlive";
+import { sweepAllTrialExpirationNotifications } from "./subscriptionDb";
 
 const port = Number(process.env.PORT || "5000");
 const hostname = "0.0.0.0";
@@ -44,10 +45,10 @@ async function start() {
   const allowedOrigins = process.env.CORS_ALLOWED_ORIGINS
     ? process.env.CORS_ALLOWED_ORIGINS.split(",").map(s => s.trim())
     : [
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        process.env.FRONTEND_URL,
-      ].filter(Boolean);
+      "http://localhost:3000",
+      "http://127.0.0.1:3000",
+      process.env.FRONTEND_URL,
+    ].filter(Boolean);
 
   if (isProduction && allowedOrigins.includes("*")) {
     throw new Error(
@@ -198,6 +199,17 @@ async function start() {
       ensureConfiguredSuperadmin().catch(err => {
         console.warn("[UtilityQ] Superadmin startup provisioning failed:", err);
       });
+      sweepAllTrialExpirationNotifications().catch(() => undefined);
+      setInterval(
+        () => {
+          sweepAllTrialExpirationNotifications().catch(() => undefined);
+        },
+        6 * 60 * 60 * 1000
+      ).unref();
+      sweepAllTrialExpirationNotifications().catch(() => undefined);
+      setInterval(() => {
+        sweepAllTrialExpirationNotifications().catch(() => undefined);
+      }, 6 * 60 * 60 * 1000).unref();
       if (
         isProduction &&
         !mongoHealth.transactionsSupported &&

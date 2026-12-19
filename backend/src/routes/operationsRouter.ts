@@ -1,5 +1,9 @@
 import { z } from "zod";
-import { adminProcedure, permissionProcedure, router } from "../core/trpc";
+import {
+  router,
+  workspaceAdminProcedure,
+  workspaceProcedure,
+} from "../core/trpc";
 import * as erp from "../erpDb";
 import * as retainerDb from "../retainerDb";
 import {
@@ -13,67 +17,67 @@ import {
 } from "./schemas";
 
 export const attendanceRouter = router({
-  status: permissionProcedure("time.read").query(({ ctx }) =>
+  status: workspaceProcedure("time.read").query(({ ctx }) =>
     erp.getAttendanceStatus(ctx.user)
   ),
-  billableSummary: permissionProcedure("time.read")
+  billableSummary: workspaceProcedure("time.read")
     .input(attendanceDateRange)
     .query(({ ctx, input }) =>
       erp.getAttendanceBillableSummary(input, ctx.user)
     ),
-  organizationBillableSummary: permissionProcedure("metrics.financial")
+  organizationBillableSummary: workspaceProcedure("metrics.financial")
     .input(attendanceDateRange)
     .query(({ ctx, input }) =>
       erp.getOrganizationAttendanceBillableSummary(input, ctx.user)
     ),
-  organizationStatus: adminProcedure.query(({ ctx }) =>
+  organizationStatus: workspaceAdminProcedure.query(({ ctx }) =>
     erp.listOrganizationAttendance(ctx.user)
   ),
-  signIn: permissionProcedure("time.read").mutation(({ ctx }) =>
+  signIn: workspaceProcedure("time.read").mutation(({ ctx }) =>
     erp.signInAttendance(ctx.user)
   ),
-  signOut: permissionProcedure("time.read").mutation(({ ctx }) =>
+  signOut: workspaceProcedure("time.read").mutation(({ ctx }) =>
     erp.signOutAttendance(ctx.user)
   ),
 });
 
 export const presenceRouter = router({
-  heartbeat: permissionProcedure("time.read").mutation(({ ctx }) =>
+  heartbeat: workspaceProcedure("time.read").mutation(({ ctx }) =>
     erp.recordUserPresence(ctx.user)
   ),
 });
 
 export const consultantsRouter = router({
-  list: permissionProcedure("consultants.read").query(({ ctx }) =>
+  list: workspaceProcedure("consultants.read").query(({ ctx }) =>
     erp.listConsultants(ctx.user)
   ),
-  get: permissionProcedure("consultants.read")
+  get: workspaceProcedure("consultants.read")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => erp.getConsultant(input.id, ctx.user)),
-  create: permissionProcedure("consultants.manage")
+  create: workspaceProcedure("consultants.manage")
     .input(consultantInput)
     .mutation(({ ctx, input }) => erp.createConsultant(input, ctx.user)),
-  update: permissionProcedure("consultants.manage")
+  update: workspaceProcedure("consultants.manage")
     .input(z.object({ id: z.string().min(1), data: consultantInput }))
     .mutation(({ ctx, input }) =>
       erp.updateConsultant(input.id, input.data, ctx.user)
     ),
-  deactivate: permissionProcedure("consultants.manage")
+  deactivate: workspaceProcedure("consultants.manage")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => erp.deactivateConsultant(input.id, ctx.user)),
 });
 
 export const clientsRouter = router({
-  list: permissionProcedure("clients.read").query(({ ctx }) =>
+  list: workspaceProcedure("clients.read").query(({ ctx }) =>
     erp.listClients(ctx.user)
   ),
-  get: permissionProcedure("clients.read")
+  get: workspaceProcedure("clients.read")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => erp.getClient(input.id, ctx.user)),
-  create: permissionProcedure("clients.manage")
+  create: workspaceProcedure("clients.manage")
     .input(clientInput)
     .mutation(({ ctx, input }) => erp.createClient(input, ctx.user)),
-  update: permissionProcedure("clients.manage")
+  update: workspaceProcedure("clients.manage")
     .input(z.object({ id: z.string().min(1), data: clientInput }))
     .mutation(({ ctx, input }) =>
       erp.updateClient(input.id, input.data, ctx.user)
@@ -81,21 +85,21 @@ export const clientsRouter = router({
 });
 
 export const projectsRouter = router({
-  list: permissionProcedure("projects.read").query(({ ctx }) =>
+  list: workspaceProcedure("projects.read").query(({ ctx }) =>
     erp.listProjects(ctx.user)
   ),
-  get: permissionProcedure("projects.read")
+  get: workspaceProcedure("projects.read")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => erp.getProject(input.id, ctx.user)),
-  create: permissionProcedure("projects.manage")
+  create: workspaceProcedure("projects.manage")
     .input(projectInput)
     .mutation(({ ctx, input }) => erp.createProject(input, ctx.user)),
-  update: permissionProcedure("projects.manage")
+  update: workspaceProcedure("projects.manage")
     .input(z.object({ id: z.string().min(1), data: projectInput }))
     .mutation(({ ctx, input }) =>
       erp.updateProject(input.id, input.data, ctx.user)
     ),
-  budgetSummaries: permissionProcedure("projects.read").query(({ ctx }) =>
+  budgetSummaries: workspaceProcedure("projects.read").query(({ ctx }) =>
     erp.listProjectBudgetSummaries(ctx.user)
   ),
 });
@@ -115,7 +119,7 @@ const timeEntryMetricsInput = z.object({
 });
 
 export const timeEntriesRouter = router({
-  list: permissionProcedure("time.read")
+  list: workspaceProcedure("time.read")
     .input(
       z
         .object({
@@ -139,28 +143,28 @@ export const timeEntriesRouter = router({
         .default({ page: 1, pageSize: 50 })
     )
     .query(({ ctx, input }) => erp.listTimeEntries(input, ctx.user)),
-  get: permissionProcedure("time.read")
+  get: workspaceProcedure("time.read")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => erp.getTimeEntry(input.id, ctx.user)),
-  create: permissionProcedure("time.write")
+  create: workspaceProcedure("time.write")
     .input(timeEntryInput)
     .mutation(({ ctx, input }) => erp.createTimeEntry(input, ctx.user)),
-  update: permissionProcedure("time.write")
+  update: workspaceProcedure("time.write")
     .input(z.object({ id: z.string().min(1), data: timeEntryInput }))
     .mutation(({ ctx, input }) =>
       erp.updateTimeEntry(input.id, input.data, ctx.user)
     ),
-  submit: permissionProcedure("time.submit")
+  submit: workspaceProcedure("time.submit")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       erp.transitionTimeEntry(input.id, "Submitted", ctx.user)
     ),
-  approve: permissionProcedure("billing.approve")
+  approve: workspaceProcedure("billing.approve")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       erp.transitionTimeEntry(input.id, "Approved", ctx.user)
     ),
-  reject: permissionProcedure("billing.approve")
+  reject: workspaceProcedure("billing.approve")
     .input(
       z.object({
         id: z.string().min(1),
@@ -170,15 +174,15 @@ export const timeEntriesRouter = router({
     .mutation(({ ctx, input }) =>
       erp.transitionTimeEntry(input.id, "Rejected", ctx.user, input.reason)
     ),
-  returnToDraft: permissionProcedure("billing.approve")
+  returnToDraft: workspaceProcedure("billing.approve")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       erp.transitionTimeEntry(input.id, "Draft", ctx.user)
     ),
-  approvalHistory: permissionProcedure("time.read")
+  approvalHistory: workspaceProcedure("time.read")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => erp.listApprovalHistory(input.id, ctx.user)),
-  saveWeekly: permissionProcedure("time.write")
+  saveWeekly: workspaceProcedure("time.write")
     .input(
       z.object({
         consultantId: z.string().min(1),
@@ -199,13 +203,13 @@ export const timeEntriesRouter = router({
       })
     )
     .mutation(({ ctx, input }) => erp.saveWeeklyTimeEntries(input, ctx.user)),
-  workOptions: permissionProcedure("time.read").query(({ ctx }) =>
+  workOptions: workspaceProcedure("time.read").query(({ ctx }) =>
     erp.listWorkOptions(ctx.user)
   ),
-  metrics: permissionProcedure("metrics.utilization")
+  metrics: workspaceProcedure("metrics.utilization")
     .input(timeEntryMetricsInput.default({}))
     .query(({ ctx, input }) => erp.timeEntryMetrics(input, ctx.user)),
-  groupedMetrics: permissionProcedure("metrics.utilization")
+  groupedMetrics: workspaceProcedure("metrics.utilization")
     .input(
       timeEntryMetricsInput.extend({
         groupBy: z.enum(["consultantId", "projectId"]),
@@ -215,7 +219,7 @@ export const timeEntriesRouter = router({
 });
 
 export const alertsRouter = router({
-  operational: permissionProcedure("clients.read").query(async ({ ctx }) => {
+  operational: workspaceProcedure("clients.read").query(async ({ ctx }) => {
     const [erpAlerts, retainerAlerts] = await Promise.all([
       erp.getOperationalAlerts(ctx.user),
       retainerDb.getRetainerAlerts(ctx.user),

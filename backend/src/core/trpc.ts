@@ -3,10 +3,12 @@ import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
 import {
-  assertActiveOrganizationMember,
   assertPermission,
+  assertActiveOrganizationMember,
   type Permission,
 } from "../authorization";
+import type { PlanFeatureKey } from "../billingCatalog";
+import { assertOrganizationSubscriptionAccess } from "../subscriptionDb";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
@@ -89,5 +91,46 @@ export const superadminProcedure = t.procedure.use(
         user: ctx.user,
       },
     });
+  })
+);
+
+/**
+ * Enforces organization subscription lifecycle for all workspace routes:
+ * - Blocks reads & writes while organization activation is pending.
+ * - Allows read-only queries after trial/subscription expiration while blocking writes.
+ * - Checks optional feature entitlement on active/trialing plans.
+ */
+export const workspaceProcedure = (
+  permission: Permission,
+  feature?: PlanFeatureKey
+) =>
+  permissionProcedure(permission).use(
+    t.middleware(async opts => {
+      if (!opts.ctx.user) {
+        throw new TRPCError({
+          code: "UNAUTHORIZED",
+          message: UNAUTHED_ERR_MSG,
+        });
+      }
+      await assertOrganizationSubscriptionAccess(opts.ctx.user, {
+        access: opts.type === "mutation" ? "write" : "read",
+        feature,
+      });
+      return opts.next({ ctx: { ...opts.ctx, user: opts.ctx.user } });
+    })
+  );
+
+export const workspaceAdminProcedure = adminProcedure.use(
+  t.middleware(async opts => {
+    if (!opts.ctx.user) {
+      throw new TRPCError({
+        code: "UNAUTHORIZED",
+        message: UNAUTHED_ERR_MSG,
+      });
+    }
+    await assertOrganizationSubscriptionAccess(opts.ctx.user, {
+      access: opts.type === "mutation" ? "write" : "read",
+    });
+    return opts.next({ ctx: { ...opts.ctx, user: opts.ctx.user } });
   })
 );

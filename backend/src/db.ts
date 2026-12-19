@@ -23,6 +23,10 @@ import type {
 } from "./types";
 import { ENV } from "./core/env";
 import { hashPassword, normalizeEmail } from "./password";
+import {
+  assertUserSeatAvailable,
+  buildPendingSubscription,
+} from "./subscriptionDb";
 import { MongoServerError, ObjectId, type Db, type Filter } from "mongodb";
 import { TRPCError } from "@trpc/server";
 import { parseRecordId } from "./dbHelpers";
@@ -95,6 +99,7 @@ function toOrganization(record: MongoOrganization): Organization {
     slug: record.slug,
     description: record.description ?? null,
     createdBy: record.createdBy.toHexString(),
+    subscription: record.subscription ?? null,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
   };
@@ -499,6 +504,7 @@ export async function createOrganization(params: {
     slug,
     description: params.description?.trim() || null,
     createdBy: creatorId,
+    subscription: buildPendingSubscription(now),
     createdAt: now,
     updatedAt: now,
   };
@@ -810,6 +816,8 @@ export async function approveJoinRequest(params: {
       `Cannot approve request: current status is ${request.status}.`
     );
   }
+
+  await assertUserSeatAvailable(request.organizationId, 1);
 
   const assignedConsultantId = await validateConsultantAssignment(
     db,

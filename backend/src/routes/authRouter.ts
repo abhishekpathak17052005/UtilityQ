@@ -5,10 +5,16 @@ import { z } from "zod";
 import { getSessionCookieOptions } from "../core/cookies";
 import { session } from "../core/session";
 import {
+  assertUserSeatAvailable,
+  syncTrialExpirationNotifications,
+  validateOrganizationSetupDraft,
+} from "../subscriptionDb";
+import {
   adminProcedure,
   protectedProcedure,
   publicProcedure,
   router,
+  workspaceAdminProcedure,
 } from "../core/trpc";
 import {
   approveJoinRequest,
@@ -101,6 +107,37 @@ export const authRouter = router({
         ? { ...user, sessionToken: token }
         : user;
     }),
+  validateOrganizationDraft: publicProcedure
+    .input(
+      z.object({
+        organizationName: z
+          .string()
+          .trim()
+          .min(2, "Organization name must be at least 2 characters")
+          .max(100),
+        organizationSlug: z
+          .string()
+          .trim()
+          .min(2, "Identifier must be at least 2 characters")
+          .max(50),
+        description: z.string().trim().max(500).optional(),
+        adminName: z.string().trim().min(1, "Name is required").max(100),
+        adminEmail: z.string().trim().email("Invalid email address"),
+        password: z
+          .string()
+          .min(8, "Password must be at least 8 characters")
+          .max(128),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const checked = await validateOrganizationSetupDraft({
+        mode: "newUser",
+        organizationName: input.organizationName,
+        organizationSlug: input.organizationSlug,
+        adminEmail: input.adminEmail,
+      });
+      return { valid: true as const, slug: checked.slug };
+    }),
   registerOrganization: publicProcedure
     .input(
       z.object({
@@ -123,58 +160,12 @@ export const authRouter = router({
           .max(128),
       })
     )
-    .mutation(async ({ ctx, input }) => {
-      const slug = input.organizationSlug
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "");
-      if (await getOrganizationBySlug(slug)) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: `Organization identifier "${slug}" is already taken. Please choose another.`,
-        });
-      }
-
-      const normalized = normalizeEmail(input.adminEmail);
-      if (await getAuthUserByEmail(normalized)) {
-        throw new TRPCError({
-          code: "CONFLICT",
-          message: "An account with this email address already exists.",
-        });
-      }
-
-      const user = await createPasswordUser({
-        name: input.adminName,
-        email: normalized,
-        password: input.password,
-        role: "admin",
-        membershipStatus: "active",
+    .mutation(() => {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message:
+          "Organizations cannot be created before Razorpay payment is verified. Complete checkout on /pricing first.",
       });
-
-      const org = await createOrganization({
-        name: input.organizationName,
-        slug,
-        description: input.description,
-        creatorUserId: user.id,
-      });
-
-      const token = await session.createSessionToken(user.openId, {
-        name: user.name || user.email || "",
-      });
-      ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
-
-      const result = {
-        user: {
-          ...user,
-          organizationId: org.id,
-          membershipStatus: "active" as const,
-        },
-        organization: org,
-      };
-      return isMobileClientRequest(ctx.req)
-        ? { ...result, sessionToken: token }
-        : result;
     }),
   signup: publicProcedure
     .input(
@@ -438,7 +429,7 @@ export const authRouter = router({
 });
 
 export const organizationsRouter = router({
-  create: protectedProcedure
+  validateDraft: protectedProcedure
     .input(
       z.object({
         name: z
@@ -455,28 +446,36 @@ export const organizationsRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      if (ctx.user.organizationId && ctx.user.membershipStatus === "active") {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message: "You already belong to an active organization.",
-        });
-      }
-      try {
-        return await createOrganization({
-          name: input.name,
-          slug: input.slug,
-          description: input.description,
-          creatorUserId: ctx.user.id,
-        });
-      } catch (error) {
-        throw new TRPCError({
-          code: "BAD_REQUEST",
-          message:
-            error instanceof Error
-              ? error.message
-              : "Failed to create organization",
-        });
-      }
+      const checked = await validateOrganizationSetupDraft({
+        mode: "existingUser",
+        organizationName: input.name,
+        organizationSlug: input.slug,
+        existingUser: ctx.user,
+      });
+      return { valid: true as const, slug: checked.slug };
+    }),
+  create: protectedProcedure
+    .input(
+      z.object({
+        name: z
+          .string()
+          .trim()
+          .min(2, "Name must be at least 2 characters")
+          .max(100),
+        slug: z
+          .string()
+          .trim()
+          .min(2, "Identifier must be at least 2 characters")
+          .max(50),
+        description: z.string().trim().max(500).optional(),
+      })
+    )
+    .mutation(() => {
+      throw new TRPCError({
+        code: "FORBIDDEN",
+        message:
+          "Organizations cannot be created before Razorpay payment is verified. Complete checkout on /pricing first.",
+      });
     }),
   search: publicProcedure
     .input(
@@ -526,10 +525,10 @@ export const organizationsRouter = router({
     if (!ctx.user.organizationId) return null;
     return getOrganizationById(ctx.user.organizationId);
   }),
-  adminOverview: adminProcedure.query(({ ctx }) =>
+  adminOverview: workspaceAdminProcedure.query(({ ctx }) =>
     getOrganizationAdminOverview(ctx.user)
   ),
-  update: adminProcedure
+  update: workspaceAdminProcedure
     .input(
       z.object({
         organizationId: z.string().optional(),
@@ -617,7 +616,7 @@ export const joinRequestsRouter = router({
         });
       }
     }),
-  list: adminProcedure
+  list: workspaceAdminProcedure
     .input(
       z
         .object({
@@ -636,7 +635,7 @@ export const joinRequestsRouter = router({
       }
       return listJoinRequests(ctx.user.organizationId ?? null, input?.status);
     }),
-  approve: adminProcedure
+  approve: workspaceAdminProcedure
     .input(
       z.object({
         requestId: z.string().min(1),
@@ -671,7 +670,7 @@ export const joinRequestsRouter = router({
         });
       }
     }),
-  reject: adminProcedure
+  reject: workspaceAdminProcedure
     .input(
       z.object({
         requestId: z.string().min(1),
@@ -709,10 +708,22 @@ export const notificationsRouter = router({
         .object({ limit: z.number().int().min(1).max(100).default(50) })
         .default({ limit: 50 })
     )
-    .query(({ ctx, input }) => listNotifications(ctx.user.id, input.limit)),
-  unreadCount: protectedProcedure.query(async ({ ctx }) => ({
-    count: await countUnreadNotifications(ctx.user.id),
-  })),
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.organizationId) {
+        await syncTrialExpirationNotifications(ctx.user.organizationId).catch(
+          () => undefined
+        );
+      }
+      return listNotifications(ctx.user.id, input.limit);
+    }),
+  unreadCount: protectedProcedure.query(async ({ ctx }) => {
+    if (ctx.user.organizationId) {
+      await syncTrialExpirationNotifications(ctx.user.organizationId).catch(
+        () => undefined
+      );
+    }
+    return { count: await countUnreadNotifications(ctx.user.id) };
+  }),
   markAsRead: protectedProcedure
     .input(z.object({ id: z.string().min(1) }))
     .mutation(async ({ ctx, input }) => ({
@@ -724,10 +735,10 @@ export const notificationsRouter = router({
 });
 
 export const usersRouter = router({
-  list: adminProcedure.query(({ ctx }) =>
+  list: workspaceAdminProcedure.query(({ ctx }) =>
     listUsers(ctx.user.organizationId ?? undefined)
   ),
-  create: adminProcedure
+  create: workspaceAdminProcedure
     .input(
       z.object({
         name: z.string().trim().min(1, "Name is required").max(100),
@@ -746,6 +757,9 @@ export const usersRouter = router({
           code: "BAD_REQUEST",
           message: "A consultant role requires a consultant record assignment.",
         });
+      }
+      if (ctx.user.organizationId) {
+        await assertUserSeatAvailable(ctx.user.organizationId, 1);
       }
       try {
         return await createPasswordUser({
@@ -766,7 +780,7 @@ export const usersRouter = router({
         });
       }
     }),
-  setRole: adminProcedure
+  setRole: workspaceAdminProcedure
     .input(
       z.object({
         userId: z.string().min(1),
@@ -811,7 +825,7 @@ export const usersRouter = router({
         target.organizationId
       );
     }),
-  setStatus: adminProcedure
+  setStatus: workspaceAdminProcedure
     .input(z.object({ userId: z.string().min(1), status: userStatus }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.id === input.userId) {
@@ -837,6 +851,14 @@ export const usersRouter = router({
           code: "FORBIDDEN",
           message: "Cannot manage users of another organization.",
         });
+      }
+      if (
+        target.status === "disabled" &&
+        input.status === "active" &&
+        target.membershipStatus === "active" &&
+        target.organizationId
+      ) {
+        await assertUserSeatAvailable(target.organizationId, 1);
       }
       return setUserStatus(input.userId, input.status);
     }),

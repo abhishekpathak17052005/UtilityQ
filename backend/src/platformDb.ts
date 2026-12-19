@@ -1,4 +1,8 @@
 import { TRPCError } from "@trpc/server";
+import {
+  assertUserSeatAvailable,
+  buildPendingSubscription,
+} from "./subscriptionDb";
 import { ObjectId, type Filter } from "mongodb";
 import {
   collection,
@@ -742,6 +746,9 @@ export async function platformCreateUser(input: {
       message: "A consultant role requires a consultant record assignment.",
     });
   }
+  if (targetOrgId) {
+    await assertUserSeatAvailable(targetOrgId, 1);
+  }
 
   return createPasswordUser({
     name: input.name,
@@ -830,6 +837,21 @@ export async function platformUpdateUser(
         ? "active"
         : "unassigned";
 
+  const wasOccupyingSeat =
+    Boolean(target.organizationId) &&
+    target.membershipStatus === "active" &&
+    target.status !== "disabled";
+  const willOccupySeat =
+    Boolean(nextOrgId) &&
+    nextMembership === "active" &&
+    nextStatus !== "disabled";
+  if (
+    willOccupySeat &&
+    (!wasOccupyingSeat || nextOrgId !== target.organizationId)
+  ) {
+    await assertUserSeatAvailable(nextOrgId, 1);
+  }
+
   const assignedConsultantId =
     nextConsultantId && !membershipChanged && input.consultantId === undefined
       ? objectId(nextConsultantId)
@@ -895,6 +917,7 @@ export async function platformCreateOrganization(params: {
     slug: normalized,
     description: params.description?.trim() || null,
     createdBy: objectId(params.createdByUserId),
+    subscription: buildPendingSubscription(now),
     createdAt: now,
     updatedAt: now,
   };
@@ -906,6 +929,7 @@ export async function platformCreateOrganization(params: {
     slug: doc.slug,
     description: doc.description ?? undefined,
     createdBy: doc.createdBy.toHexString(),
+    subscription: doc.subscription ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
@@ -941,6 +965,9 @@ export async function platformDeleteOrganization(
     "retainers",
     "invoices",
     "expenses",
+    "subscriptionPayments",
+    "salesInquiries",
+    "trialClaims",
     "organizationJoinRequests",
     "notifications",
   ] as const;

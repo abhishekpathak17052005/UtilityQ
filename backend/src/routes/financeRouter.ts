@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { permissionProcedure, router } from "../core/trpc";
+import type { PlanFeatureKey } from "../billingCatalog";
+import { router, workspaceProcedure } from "../core/trpc";
 import * as expenseDb from "../expenseDb";
 import * as invoiceDb from "../invoiceDb";
 import * as retainerDb from "../retainerDb";
@@ -14,44 +15,55 @@ import {
   retainerInput,
 } from "./schemas";
 
+function entitledProcedure(
+  permission:
+    | "clients.read"
+    | "clients.manage"
+    | "time.read"
+    | "expenses.approve",
+  feature: PlanFeatureKey
+) {
+  return workspaceProcedure(permission, feature);
+}
+
 export const retainersRouter = router({
-  list: permissionProcedure("clients.read").query(({ ctx }) =>
+  list: entitledProcedure("clients.read", "retainers").query(({ ctx }) =>
     retainerDb.listRetainers(ctx.user)
   ),
-  get: permissionProcedure("clients.read")
+  get: entitledProcedure("clients.read", "retainers")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => retainerDb.getRetainer(input.id, ctx.user)),
-  create: permissionProcedure("clients.manage")
+  create: entitledProcedure("clients.manage", "retainers")
     .input(retainerInput)
     .mutation(({ ctx, input }) => retainerDb.createRetainer(input, ctx.user)),
-  update: permissionProcedure("clients.manage")
+  update: entitledProcedure("clients.manage", "retainers")
     .input(z.object({ id: z.string().min(1), data: retainerInput }))
     .mutation(({ ctx, input }) =>
       retainerDb.updateRetainer(input.id, input.data, ctx.user)
     ),
-  activate: permissionProcedure("clients.manage")
+  activate: entitledProcedure("clients.manage", "retainers")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       retainerDb.activateRetainer(input.id, ctx.user)
     ),
-  terminate: permissionProcedure("clients.manage")
+  terminate: entitledProcedure("clients.manage", "retainers")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       retainerDb.terminateRetainer(input.id, ctx.user)
     ),
-  usage: permissionProcedure("clients.read")
+  usage: entitledProcedure("clients.read", "retainers")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => retainerDb.getRetainerUsage(input.id, ctx.user)),
-  alerts: permissionProcedure("clients.read").query(({ ctx }) =>
+  alerts: entitledProcedure("clients.read", "retainers").query(({ ctx }) =>
     retainerDb.getRetainerAlerts(ctx.user)
   ),
-  insights: permissionProcedure("clients.read").query(({ ctx }) =>
+  insights: entitledProcedure("clients.read", "retainers").query(({ ctx }) =>
     retainerDb.getRetainerInsights(ctx.user)
   ),
 });
 
 export const invoicesRouter = router({
-  list: permissionProcedure("clients.read")
+  list: entitledProcedure("clients.read", "invoices")
     .input(
       z
         .object({
@@ -74,32 +86,32 @@ export const invoicesRouter = router({
         .default({ page: 1, pageSize: 50 })
     )
     .query(({ ctx, input }) => invoiceDb.listInvoices(input, ctx.user)),
-  get: permissionProcedure("clients.read")
+  get: entitledProcedure("clients.read", "invoices")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => invoiceDb.getInvoice(input.id, ctx.user)),
-  create: permissionProcedure("clients.manage")
+  create: entitledProcedure("clients.manage", "invoices")
     .input(createInvoiceInput)
     .mutation(({ ctx, input }) => invoiceDb.createInvoice(input, ctx.user)),
-  generateFromTime: permissionProcedure("clients.manage")
+  generateFromTime: entitledProcedure("clients.manage", "invoices")
     .input(generateInvoiceInput)
     .mutation(({ ctx, input }) =>
       invoiceDb.generateInvoiceFromTimeEntries(input, ctx.user)
     ),
-  updateStatus: permissionProcedure("clients.manage")
+  updateStatus: entitledProcedure("clients.manage", "invoices")
     .input(z.object({ id: z.string().min(1), status: invoiceStatus }))
     .mutation(({ ctx, input }) =>
       invoiceDb.updateInvoiceStatus(input.id, input.status, ctx.user)
     ),
-  delete: permissionProcedure("clients.manage")
+  delete: entitledProcedure("clients.manage", "invoices")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => invoiceDb.deleteInvoice(input.id, ctx.user)),
-  metrics: permissionProcedure("clients.read").query(({ ctx }) =>
+  metrics: entitledProcedure("clients.read", "invoices").query(({ ctx }) =>
     invoiceDb.invoiceMetrics(ctx.user)
   ),
 });
 
 export const expensesRouter = router({
-  list: permissionProcedure("time.read")
+  list: entitledProcedure("time.read", "expenses")
     .input(
       z
         .object({
@@ -123,32 +135,32 @@ export const expensesRouter = router({
         .default({ page: 1, pageSize: 50 })
     )
     .query(({ ctx, input }) => expenseDb.listExpenses(input, ctx.user)),
-  get: permissionProcedure("time.read")
+  get: entitledProcedure("time.read", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => expenseDb.getExpense(input.id, ctx.user)),
-  create: permissionProcedure("time.read")
+  create: entitledProcedure("time.read", "expenses")
     .input(expenseInput)
     .mutation(({ ctx, input }) => expenseDb.createExpense(input, ctx.user)),
-  update: permissionProcedure("time.read")
+  update: entitledProcedure("time.read", "expenses")
     .input(z.object({ id: z.string().min(1), data: expenseInput }))
     .mutation(({ ctx, input }) =>
       expenseDb.updateExpense(input.id, input.data, ctx.user)
     ),
-  submit: permissionProcedure("time.read")
+  submit: entitledProcedure("time.read", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => expenseDb.submitExpense(input.id, ctx.user)),
-  approve: permissionProcedure("expenses.approve")
+  approve: entitledProcedure("expenses.approve", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => expenseDb.approveExpense(input.id, ctx.user)),
-  reject: permissionProcedure("expenses.approve")
+  reject: entitledProcedure("expenses.approve", "expenses")
     .input(z.object({ id: z.string().min(1), reason: z.string().min(1) }))
     .mutation(({ ctx, input }) =>
       expenseDb.rejectExpense(input.id, input.reason, ctx.user)
     ),
-  delete: permissionProcedure("time.read")
+  delete: entitledProcedure("time.read", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => expenseDb.deleteExpense(input.id, ctx.user)),
-  metrics: permissionProcedure("time.read").query(({ ctx }) =>
+  metrics: entitledProcedure("time.read", "expenses").query(({ ctx }) =>
     expenseDb.getExpenseMetrics(ctx.user)
   ),
 });
