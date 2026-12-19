@@ -8,6 +8,8 @@ import {
   ObjectId,
 } from "mongodb";
 
+import type { OrganizationSubscription } from "./types";
+
 // Node's c-ares resolver (used by dns.resolveSrv / dns.resolveTxt, which the
 // MongoDB driver relies on for `mongodb+srv://` connection strings) reads the
 // system's configured DNS servers directly. On some machines a VPN, ad-blocker,
@@ -65,6 +67,7 @@ export interface MongoOrganization {
   slug: string;
   description?: string | null;
   createdBy: ObjectId;
+  subscription?: OrganizationSubscription | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -80,6 +83,7 @@ export interface MongoUser {
   status?: UserStatus;
   organizationId?: ObjectId | null;
   membershipStatus?: MembershipStatus;
+  sessionVersion?: number;
   loginMethod: string | null;
   role: UserRole;
   consultantId?: ObjectId | null;
@@ -447,25 +451,23 @@ async function ensureIndexes(db: Db) {
         { key: { clientId: 1 } },
         { key: { organizationId: 1 } },
       ]),
-    db
-      .collection<TimeEntryDocument>("timeEntries")
-      .createIndexes([
-        { key: { consultantId: 1, workDate: 1 } },
-        { key: { status: 1 } },
-        { key: { projectId: 1, workDate: 1 } },
-        { key: { consultantId: 1, clientId: 1, projectId: 1, workDate: 1 } },
-        { key: { organizationId: 1 } },
-        { key: { organizationId: 1, workDate: -1, _id: -1 } },
-        {
-          key: {
-            clientId: 1,
-            organizationId: 1,
-            status: 1,
-            billingClassification: 1,
-            workDate: 1,
-          },
+    db.collection<TimeEntryDocument>("timeEntries").createIndexes([
+      { key: { consultantId: 1, workDate: 1 } },
+      { key: { status: 1 } },
+      { key: { projectId: 1, workDate: 1 } },
+      { key: { consultantId: 1, clientId: 1, projectId: 1, workDate: 1 } },
+      { key: { organizationId: 1 } },
+      { key: { organizationId: 1, workDate: -1, _id: -1 } },
+      {
+        key: {
+          clientId: 1,
+          organizationId: 1,
+          status: 1,
+          billingClassification: 1,
+          workDate: 1,
         },
-      ]),
+      },
+    ]),
     db
       .collection<ApprovalHistoryDocument>("timeEntryApprovalHistory")
       .createIndexes([
@@ -512,6 +514,23 @@ async function ensureIndexes(db: Db) {
         { key: { organizationId: 1, consultantId: 1, expenseDate: -1 } },
         { key: { organizationId: 1, projectId: 1 } },
         { key: { organizationId: 1, status: 1 } },
+      ]),
+    db
+      .collection("subscriptionPayments")
+      .createIndexes([
+        { key: { razorpayOrderId: 1 }, unique: true },
+        { key: { organizationId: 1, createdAt: -1 } },
+      ]),
+    db
+      .collection("salesInquiries")
+      .createIndexes([{ key: { createdAt: -1 } }, { key: { workEmail: 1 } }]),
+    db
+      .collection("trialClaims")
+      .createIndexes([
+        { key: { organizationId: 1 }, unique: true },
+        { key: { userId: 1 } },
+        { key: { normalizedEmail: 1 } },
+        { key: { corporateDomain: 1 } },
       ]),
   ]);
 }
