@@ -27,14 +27,19 @@ export function NotificationCenter() {
   const { data: unreadData } = trpc.notifications.unreadCount.useQuery(
     undefined,
     {
-      staleTime: 10_000,
-      refetchInterval: 10000,
+      staleTime: 30_000,
+      refetchInterval: 60_000,
+      refetchIntervalInBackground: false,
     }
   );
   const { data: notifications = [], isLoading } =
     trpc.notifications.list.useQuery(
       { limit: 25 },
-      { enabled: open, refetchInterval: open ? 5000 : false }
+      {
+        enabled: open,
+        staleTime: 20_000,
+        refetchInterval: open ? 30_000 : false,
+      }
     );
 
   const markReadMutation = trpc.notifications.markAsRead.useMutation({

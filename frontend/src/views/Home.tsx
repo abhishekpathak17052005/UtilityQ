@@ -107,7 +107,7 @@ export default function Home({
     trpc.attendance.organizationStatus.useQuery(undefined, {
       enabled: isAdmin,
       retry: false,
-      refetchInterval: 15000,
+      refetchInterval: 45_000,
     });
 
   const metricError =
@@ -665,7 +665,7 @@ function MyWorkspace({
   );
   const attendanceQuery = trpc.attendance.status.useQuery(undefined, {
     retry: false,
-    refetchInterval: 30000,
+    refetchInterval: 60_000,
   });
   const billableSummaryQuery = trpc.attendance.billableSummary.useQuery(
     dateRange,
@@ -673,7 +673,7 @@ function MyWorkspace({
   );
   const weekSummaryQuery = trpc.attendance.billableSummary.useQuery(weekRange, {
     retry: false,
-    refetchInterval: 30000,
+    refetchInterval: 60_000,
   });
   const previousSummaryQuery = trpc.attendance.billableSummary.useQuery(
     previousRange,

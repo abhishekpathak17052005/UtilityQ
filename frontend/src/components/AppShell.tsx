@@ -171,7 +171,7 @@ export function AppShell({
   );
   const subscriptionQuery = trpc.billing.currentSubscription.useQuery(
     undefined,
-    { enabled: Boolean(user?.organizationId), staleTime: 30_000 }
+    { enabled: Boolean(user?.organizationId), staleTime: 120_000 }
   );
   const activeSub = subscriptionQuery.data ?? null;
   const signOutAttendanceMutation = trpc.attendance.signOut.useMutation();
@@ -184,8 +184,8 @@ export function AppShell({
     queryKey: ["team-presence", user?.id, user?.organizationId],
     queryFn: () => client.presence.heartbeat.mutate(),
     enabled: canTrackPresence,
-    staleTime: 30_000,
-    refetchInterval: 30_000,
+    staleTime: 60_000,
+    refetchInterval: 60_000,
     retry: false,
   });
   const onlineUserCount = presenceQuery.data?.onlineCount ?? null;

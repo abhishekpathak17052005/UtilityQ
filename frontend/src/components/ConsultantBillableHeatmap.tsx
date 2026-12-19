@@ -63,7 +63,7 @@ export function ConsultantBillableHeatmap({
     range,
     {
       retry: false,
-      refetchInterval: 30000,
+      refetchInterval: 60_000,
     }
   );
   const summariesByConsultant = useMemo(

@@ -63,7 +63,7 @@ export function AttendanceHoursGrid({
   const range = { from: days[0]!.iso, to: days[6]!.iso };
   const summaryQuery = trpc.attendance.billableSummary.useQuery(range, {
     retry: false,
-    refetchInterval: 30000,
+    refetchInterval: 60_000,
   });
   const minutesByDate = useMemo(
     () =>

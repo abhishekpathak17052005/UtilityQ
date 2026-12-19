@@ -189,13 +189,14 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
   );
 
   const catalogQuery = trpc.billing.catalog.useQuery(undefined, {
-    staleTime: 60_000,
+    staleTime: 5 * 60_000,
   });
 
   const subscriptionQuery = trpc.billing.currentSubscription.useQuery(
     undefined,
     {
       enabled: Boolean(user?.organizationId),
+      staleTime: 120_000,
       retry: false,
     }
   );

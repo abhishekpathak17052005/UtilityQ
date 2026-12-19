@@ -473,15 +473,63 @@ export async function sweepAllTrialExpirationNotifications(): Promise<void> {
   }
 }
 
+const ORG_SUB_CACHE_TTL_MS = 30_000;
+const orgSubCache = new Map<
+  string,
+  { doc: MongoOrganization | null; expiresAt: number }
+>();
+
+export function invalidateOrgSubscriptionCache(
+  organizationId: string | ObjectId
+): void {
+  const key =
+    typeof organizationId === "string"
+      ? organizationId
+      : organizationId.toHexString();
+  orgSubCache.delete(key);
+}
+
+async function fetchOrganizationForSubscription(
+  db: Db,
+  orgKey: ObjectId
+): Promise<MongoOrganization | null> {
+  const useCache =
+    process.env.NODE_ENV !== "test" && !process.env.VITEST;
+  const cacheKey = orgKey.toHexString();
+  const now = Date.now();
+
+  if (useCache) {
+    const cached = orgSubCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      return cached.doc;
+    }
+  }
+
+  const doc = await collection<MongoOrganization>(db, "organizations").findOne(
+    { _id: orgKey },
+    { projection: { _id: 1, name: 1, slug: 1, subscription: 1 } }
+  );
+
+  if (useCache) {
+    if (orgSubCache.size > 5_000) {
+      orgSubCache.clear();
+    }
+    orgSubCache.set(cacheKey, {
+      doc,
+      expiresAt: now + ORG_SUB_CACHE_TTL_MS,
+    });
+  }
+
+  return doc;
+}
+
 export async function getOrganizationSubscriptionStatus(
   organizationId: string,
   actor?: Pick<User, "id" | "email"> | null
 ): Promise<OrganizationSubscriptionView> {
   const db = await requireMongoDb();
   const orgKey = objectId(organizationId);
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({
-    _id: orgKey,
-  });
+  const org = await fetchOrganizationForSubscription(db, orgKey);
   if (!org) {
     throw new TRPCError({
       code: "NOT_FOUND",
@@ -493,19 +541,22 @@ export async function getOrganizationSubscriptionStatus(
   const resolved = resolveEffectiveSubscription(org, now);
   if (
     resolved.enforced &&
-    (resolved.status === "trialing" || resolved.status === "expired")
+    (resolved.status === "trialing" || resolved.status === "expired") &&
+    resolved.trialEndsAt
   ) {
     await syncTrialExpirationNotifications(orgKey, now);
   }
 
-  const seatsUsed = await countActiveOrganizationSeats(db, orgKey);
+  const [seatsUsed, eligibility] = await Promise.all([
+    countActiveOrganizationSeats(db, orgKey),
+    checkTrialEligibility(db, org, actor),
+  ]);
   const plan = getPlanDefinition(resolved.planId);
   const trialDaysRemaining = computeTrialDaysRemaining(
     resolved.status,
     resolved.trialEndsAt,
     now
   );
-  const eligibility = await checkTrialEligibility(db, org, actor);
 
   return {
     organizationId: org._id.toHexString(),
@@ -627,9 +678,7 @@ export async function assertOrganizationSubscriptionAccess(
 
   const db = await requireMongoDb();
   const orgKey = objectId(actor.organizationId);
-  const org = await collection<MongoOrganization>(db, "organizations").findOne({
-    _id: orgKey,
-  });
+  const org = await fetchOrganizationForSubscription(db, orgKey);
   if (!org) return;
 
   const now = new Date();
@@ -960,6 +1009,7 @@ export async function verifyAndActivateSubscriptionPayment(
       },
     }
   );
+  invalidateOrgSubscriptionCache(orgKey);
 
   return {
     verified: true,
@@ -1472,6 +1522,7 @@ export async function completeRegistrationPayment(input: {
 
   try {
     await collection<MongoOrganization>(db, "organizations").insertOne(orgDoc);
+    invalidateOrgSubscriptionCache(orgId);
   } catch (error) {
     if (insertedNewUser) {
       await collection<MongoUser>(db, "users")

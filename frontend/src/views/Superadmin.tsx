@@ -115,7 +115,7 @@ export default function Superadmin({
   } | null>(null);
 
   const overviewQuery = trpc.platform.overview.useQuery(undefined, {
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
 
   const consultantsQuery = trpc.platform.consultants.useQuery(
@@ -138,7 +138,7 @@ export default function Superadmin({
     },
     {
       enabled: activeTab === "attendance",
-      refetchInterval: activeTab === "attendance" ? 15_000 : false,
+      refetchInterval: activeTab === "attendance" ? 45_000 : false,
     }
   );
 

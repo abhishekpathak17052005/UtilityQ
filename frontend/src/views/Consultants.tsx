@@ -78,7 +78,7 @@ export default function Consultants({
     trpc.attendance.organizationStatus.useQuery(undefined, {
       enabled: canViewOrganizationAttendance,
       retry: false,
-      refetchInterval: 30000,
+      refetchInterval: 60_000,
     });
   const presenceByConsultantId = useMemo(
     () =>
@@ -654,7 +654,7 @@ function ConsultantDetail({
     {
       enabled: can("users.manage") && Boolean(user?.organizationId),
       retry: false,
-      refetchInterval: 30000,
+      refetchInterval: 60_000,
     }
   );
   const consultant = consultantQuery.data ?? record;

@@ -105,10 +105,10 @@ export default function Expenses({
 
   const expensesQuery = trpc.expenses.list.useQuery(
     { pageSize: 100 },
-    { refetchInterval: 30000 }
+    { refetchInterval: 60_000 }
   );
   const metricsQuery = trpc.expenses.metrics.useQuery(undefined, {
-    refetchInterval: 30000,
+    refetchInterval: 60_000,
   });
 
   const createMutation = trpc.expenses.create.useMutation();

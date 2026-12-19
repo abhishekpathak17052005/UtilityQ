@@ -115,7 +115,7 @@ export default function TimeTracking({
   const consultantAttendanceQuery = trpc.attendance.status.useQuery(undefined, {
     enabled: view === "timesheets" && isConsultantUser,
     retry: false,
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
   });
   const consultantSignIn = trpc.attendance.signIn.useMutation();
   const consultantSignOut = trpc.attendance.signOut.useMutation();

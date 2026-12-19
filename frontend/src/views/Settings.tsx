@@ -74,7 +74,8 @@ export default function Settings({
   );
   const requestsQuery = trpc.joinRequests.list.useQuery(undefined, {
     enabled: isAdmin,
-    refetchInterval: 8000,
+    staleTime: 20_000,
+    refetchInterval: 30_000,
   });
   const approveMutation = trpc.joinRequests.approve.useMutation({
     onSuccess: () => {

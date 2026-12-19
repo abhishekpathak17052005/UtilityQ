@@ -37,7 +37,7 @@ export default function AdminDashboard({
   onPeriodChange,
 }: AdminDashboardProps) {
   const overview = trpc.organizations.adminOverview.useQuery(undefined, {
-    refetchInterval: 30_000,
+    refetchInterval: 60_000,
     retry: false,
   });
   const data = overview.data;

@@ -191,7 +191,7 @@ function ProtectedView({
     {
       enabled: shouldCheckSubscription,
       retry: false,
-      staleTime: 30_000,
+      staleTime: 120_000,
     }
   );
 
@@ -741,6 +741,7 @@ function App() {
   const utils = trpc.useUtils();
   const authQuery = trpc.auth.me.useQuery(undefined, {
     retry: false,
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
   const logoutMutation = trpc.auth.logout.useMutation();
@@ -757,7 +758,7 @@ function App() {
     {
       enabled: Boolean(isActiveMember && authQuery.data?.organizationId),
       retry: false,
-      staleTime: 30_000,
+      staleTime: 120_000,
     }
   );
   const workspaceSubscriptionReady =

@@ -18,6 +18,27 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
 }
 
+const LAST_SEEN_WRITE_INTERVAL_MS = 15 * 60 * 1000;
+const lastSeenWriteCache = new Map<string, number>();
+
+function touchLastSignedInThrottled(openId: string): void {
+  const now = Date.now();
+  const prev = lastSeenWriteCache.get(openId);
+  if (prev !== undefined && now - prev < LAST_SEEN_WRITE_INTERVAL_MS) {
+    return;
+  }
+  if (lastSeenWriteCache.size > 10_000) {
+    lastSeenWriteCache.clear();
+  }
+  lastSeenWriteCache.set(openId, now);
+  void db
+    .upsertUser({
+      openId,
+      lastSignedIn: new Date(now),
+    })
+    .catch(() => undefined);
+}
+
 class SessionService {
   private parseCookies(cookieHeader: string | undefined): Map<string, string> {
     if (!cookieHeader) return new Map();
@@ -146,10 +167,7 @@ class SessionService {
       throw ForbiddenError("Session invalidated. Please log in again.");
     }
 
-    await db.upsertUser({
-      openId: user.openId,
-      lastSignedIn: new Date(),
-    });
+    touchLastSignedInThrottled(user.openId);
 
     return user;
   }

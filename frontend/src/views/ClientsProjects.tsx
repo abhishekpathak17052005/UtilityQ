@@ -110,7 +110,7 @@ export default function ClientsProjects({
   );
   const budgetSummariesQuery = trpc.projects.budgetSummaries.useQuery(
     undefined,
-    { refetchInterval: 30000 }
+    { refetchInterval: 60_000 }
   );
   const budgetMap = useMemo(
     () => new Map((budgetSummariesQuery.data ?? []).map(b => [b.projectId, b])),

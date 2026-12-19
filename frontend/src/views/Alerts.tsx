@@ -41,7 +41,7 @@ export default function Alerts({ period, onPeriodChange }: AlertsProps) {
 
   const alertsQuery = trpc.alerts.operational.useQuery(undefined, {
     enabled: can("clients.read"),
-    refetchInterval: 30000,
+    refetchInterval: 60_000,
   });
   const alerts = alertsQuery.data ?? [];
 
