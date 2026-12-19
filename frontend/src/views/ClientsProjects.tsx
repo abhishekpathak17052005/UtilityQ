@@ -311,6 +311,14 @@ export default function ClientsProjects({
       setProjectFormError("Project name is required.");
       return;
     }
+    if (
+      projectForm.startDate &&
+      projectForm.endDate &&
+      projectForm.endDate < projectForm.startDate
+    ) {
+      setProjectFormError("Project end date must not be before start date.");
+      return;
+    }
     setSavingProject(true);
     try {
       const payload = {
@@ -523,7 +531,7 @@ export default function ClientsProjects({
               <PanelHeader
                 eyebrow="Portfolio Directory"
                 title="Registered Clients"
-                detail={`Showing ${filteredClients.length} of ${clients.length} clients in database`}
+                detail={`Showing ${filteredClients.length} of ${clients.length} ${clients.length === 1 ? "client" : "clients"}`}
               />
               {filteredClients.length > 0 ? (
                 <div className="table-scroll">
@@ -656,7 +664,7 @@ export default function ClientsProjects({
               <PanelHeader
                 eyebrow="Delivery Engagements"
                 title="Project Workstreams"
-                detail={`Showing ${filteredProjects.length} of ${projects.length} projects in database`}
+                detail={`Showing ${filteredProjects.length} of ${projects.length} ${projects.length === 1 ? "project" : "projects"}`}
               />
               {filteredProjects.length > 0 ? (
                 <div className="table-scroll">
@@ -1239,6 +1247,7 @@ export default function ClientsProjects({
               <form onSubmit={handleSaveClient}>
                 <div style={{ marginBottom: "14px" }}>
                   <label
+                    htmlFor="client-code-input"
                     style={{
                       display: "block",
                       fontSize: "13px",
@@ -1249,6 +1258,7 @@ export default function ClientsProjects({
                     Client Code
                   </label>
                   <input
+                    id="client-code-input"
                     className="input-control"
                     style={{
                       width: "100%",
@@ -1268,6 +1278,7 @@ export default function ClientsProjects({
                 </div>
                 <div style={{ marginBottom: "14px" }}>
                   <label
+                    htmlFor="client-name-input"
                     style={{
                       display: "block",
                       fontSize: "13px",
@@ -1278,6 +1289,7 @@ export default function ClientsProjects({
                     Client Name
                   </label>
                   <input
+                    id="client-name-input"
                     className="input-control"
                     style={{
                       width: "100%",
@@ -1302,6 +1314,7 @@ export default function ClientsProjects({
                 >
                   <div>
                     <label
+                      htmlFor="client-status-select"
                       style={{
                         display: "block",
                         fontSize: "13px",
@@ -1312,6 +1325,7 @@ export default function ClientsProjects({
                       Status
                     </label>
                     <select
+                      id="client-status-select"
                       style={{
                         width: "100%",
                         padding: "8px 12px",
@@ -1332,6 +1346,7 @@ export default function ClientsProjects({
                   </div>
                   <div>
                     <label
+                      htmlFor="client-currency-select"
                       style={{
                         display: "block",
                         fontSize: "13px",
@@ -1342,6 +1357,7 @@ export default function ClientsProjects({
                       Default Currency
                     </label>
                     <select
+                      id="client-currency-select"
                       style={{
                         width: "100%",
                         padding: "8px 12px",
@@ -1452,6 +1468,7 @@ export default function ClientsProjects({
               <form onSubmit={handleSaveProject}>
                 <div style={{ marginBottom: "14px" }}>
                   <label
+                    htmlFor="project-client-select"
                     style={{
                       display: "block",
                       fontSize: "13px",
@@ -1462,6 +1479,7 @@ export default function ClientsProjects({
                     Client
                   </label>
                   <select
+                    id="project-client-select"
                     style={{
                       width: "100%",
                       padding: "8px 12px",
@@ -1490,6 +1508,7 @@ export default function ClientsProjects({
                 </div>
                 <div style={{ marginBottom: "14px" }}>
                   <label
+                    htmlFor="project-name-input"
                     style={{
                       display: "block",
                       fontSize: "13px",
@@ -1500,6 +1519,7 @@ export default function ClientsProjects({
                     Project Name
                   </label>
                   <input
+                    id="project-name-input"
                     className="input-control"
                     style={{
                       width: "100%",
@@ -1524,6 +1544,7 @@ export default function ClientsProjects({
                 >
                   <div>
                     <label
+                      htmlFor="project-status-select"
                       style={{
                         display: "block",
                         fontSize: "13px",
@@ -1534,6 +1555,7 @@ export default function ClientsProjects({
                       Status
                     </label>
                     <select
+                      id="project-status-select"
                       style={{
                         width: "100%",
                         padding: "8px 12px",
@@ -1558,6 +1580,7 @@ export default function ClientsProjects({
                   </div>
                   <div>
                     <label
+                      htmlFor="project-currency-select"
                       style={{
                         display: "block",
                         fontSize: "13px",
@@ -1568,6 +1591,7 @@ export default function ClientsProjects({
                       Billing Currency
                     </label>
                     <select
+                      id="project-currency-select"
                       style={{
                         width: "100%",
                         padding: "8px 12px",

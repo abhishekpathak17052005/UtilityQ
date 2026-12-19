@@ -74,8 +74,23 @@ export default function Expenses({
   const [rejectionReason, setRejectionReason] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
 
+  const needsConsultantSelection =
+    user?.role !== "consultant" || !user?.consultantId;
+
+  const safeReceiptHref = (raw?: string | null): string | null => {
+    if (!raw) return null;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === "https:" || parsed.protocol === "http:"
+        ? parsed.toString()
+        : null;
+    } catch {
+      return null;
+    }
+  };
+
   const [form, setForm] = useState<ExpenseFormValues>({
-    consultantId: user?.consultantId ?? consultants[0]?.id ?? "",
+    consultantId: user?.consultantId ?? "",
     clientId: clients[0]?.id ?? "",
     projectId: projects[0]?.id ?? "",
     expenseDate: new Date().toISOString().slice(0, 10),
@@ -144,7 +159,7 @@ export default function Expenses({
     const defaultClient = clients[0];
     const defaultProject = projects.find(p => p.clientId === defaultClient?.id);
     setForm({
-      consultantId: user?.consultantId ?? consultants[0]?.id ?? "",
+      consultantId: user?.consultantId ?? "",
       clientId: defaultClient?.id ?? "",
       projectId: defaultProject?.id ?? "",
       expenseDate: new Date().toISOString().slice(0, 10),
@@ -184,12 +199,21 @@ export default function Expenses({
     setFormError(null);
 
     const amt = Number(form.amount);
+    if (needsConsultantSelection && !form.consultantId) {
+      setFormError("Please select a consultant.");
+      return;
+    }
     if (!form.description.trim()) {
       setFormError("Description is required.");
       return;
     }
     if (!amt || amt <= 0) {
       setFormError("Please enter a valid amount greater than 0.");
+      return;
+    }
+    const trimmedReceipt = form.receiptUrl?.trim();
+    if (trimmedReceipt && !safeReceiptHref(trimmedReceipt)) {
+      setFormError("Receipt URL must start with https:// or http://.");
       return;
     }
 
@@ -487,23 +511,27 @@ export default function Expenses({
                           >
                             <strong>{exp.description}</strong>
                           </div>
-                          {exp.receiptUrl && (
-                            <a
-                              href={exp.receiptUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{
-                                fontSize: "11px",
-                                color: "#059669",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                gap: 3,
-                                marginTop: 2,
-                              }}
-                            >
-                              <ExternalLink size={10} /> View receipt
-                            </a>
-                          )}
+                          {(() => {
+                            const href = safeReceiptHref(exp.receiptUrl);
+                            if (!href) return null;
+                            return (
+                              <a
+                                href={href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                style={{
+                                  fontSize: "11px",
+                                  color: "#059669",
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: 3,
+                                  marginTop: 2,
+                                }}
+                              >
+                                <ExternalLink size={10} /> View receipt
+                              </a>
+                            );
+                          })()}
                           {exp.rejectionReason && (
                             <div
                               style={{
@@ -598,6 +626,7 @@ export default function Expenses({
                                   className="button button-quiet"
                                   onClick={() => handleSubmit(exp.id)}
                                   title="Submit for review"
+                                  aria-label={`Submit ${exp.description} for review`}
                                   style={{ padding: "4px 8px" }}
                                 >
                                   <Send size={13} />
@@ -607,6 +636,7 @@ export default function Expenses({
                                   className="button button-quiet"
                                   onClick={() => openEditModal(exp)}
                                   title="Edit"
+                                  aria-label={`Edit ${exp.description}`}
                                   style={{ padding: "4px 8px" }}
                                 >
                                   <Edit2 size={13} />
@@ -616,6 +646,7 @@ export default function Expenses({
                                   className="button button-quiet"
                                   onClick={() => handleDelete(exp.id)}
                                   title="Delete"
+                                  aria-label={`Delete ${exp.description}`}
                                   style={{
                                     padding: "4px 8px",
                                     color: "#EF4444",
@@ -712,6 +743,44 @@ export default function Expenses({
               )}
 
               <form onSubmit={handleSaveExpense}>
+                {needsConsultantSelection && (
+                  <div style={{ marginBottom: "12px" }}>
+                    <label
+                      htmlFor="expense-consultant"
+                      style={{
+                        display: "block",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        marginBottom: "4px",
+                      }}
+                    >
+                      Consultant *
+                    </label>
+                    <select
+                      id="expense-consultant"
+                      style={{
+                        width: "100%",
+                        padding: "8px 12px",
+                        border: "1px solid #CBD5E0",
+                        borderRadius: 6,
+                      }}
+                      value={form.consultantId ?? ""}
+                      onChange={e =>
+                        setForm({ ...form, consultantId: e.target.value })
+                      }
+                      required
+                    >
+                      <option value="">Select consultant...</option>
+                      {consultants
+                        .filter(c => c.employmentStatus !== "Inactive")
+                        .map(c => (
+                          <option key={c.id} value={c.id}>
+                            {c.name} ({c.employeeCode})
+                          </option>
+                        ))}
+                    </select>
+                  </div>
+                )}
                 <div
                   style={{
                     display: "grid",

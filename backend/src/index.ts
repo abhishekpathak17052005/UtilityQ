@@ -70,7 +70,7 @@ async function start() {
     );
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-nexcore-org-id"
+      "Origin, X-Requested-With, Content-Type, Accept, Authorization, x-nexcore-org-id, x-nexcore-client"
     );
     if (req.method === "OPTIONS") {
       res.sendStatus(204);
@@ -129,9 +129,25 @@ async function start() {
   app.get("/api/health", async (_req, res) => {
     res.setHeader("Cache-Control", "no-store");
     const mongoHealth = await checkMongoHealth();
+    const statusCode = mongoHealth.connected ? 200 : 503;
+
+    if (isProduction) {
+      res.status(statusCode).json({
+        status: mongoHealth.connected ? "ok" : "degraded",
+        service: "UtilityQ ERP API",
+        version: "1.0.0",
+        environment: "production",
+        database: {
+          engine: "MongoDB",
+          connected: mongoHealth.connected,
+        },
+        timestamp: new Date().toISOString(),
+      });
+      return;
+    }
+
     const uptimeSec = Math.floor(process.uptime());
     const memory = process.memoryUsage();
-
     const response = {
       status: mongoHealth.connected ? "ok" : "degraded",
       service: "UtilityQ ERP API",
@@ -150,7 +166,6 @@ async function start() {
       },
     };
 
-    const statusCode = mongoHealth.connected ? 200 : 503;
     res.status(statusCode).json(response);
   });
 
@@ -193,7 +208,10 @@ async function start() {
         );
       }
     } else {
-      console.error("[UtilityQ] Database connection failed:", mongoHealth.error);
+      console.error(
+        "[UtilityQ] Database connection failed:",
+        mongoHealth.error
+      );
     }
   });
 }

@@ -108,7 +108,17 @@ export default function TimeTracking({
   const [displayMode, setDisplayMode] = useState<"grid" | "list">(
     view === "timesheets" ? "grid" : "list"
   );
+  const [transitionPending, setTransitionPending] = useState(false);
+  const isConsultantUser = user?.role === "consultant";
   const isListView = view === "approvals" || displayMode === "list";
+
+  const consultantAttendanceQuery = trpc.attendance.status.useQuery(undefined, {
+    enabled: view === "timesheets" && isConsultantUser,
+    retry: false,
+    refetchInterval: 30_000,
+  });
+  const consultantSignIn = trpc.attendance.signIn.useMutation();
+  const consultantSignOut = trpc.attendance.signOut.useMutation();
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -143,9 +153,7 @@ export default function TimeTracking({
       pageSize,
     },
     {
-      enabled:
-        isListView &&
-        !(view === "timesheets" && user?.role === "consultant"),
+      enabled: isListView || (view === "timesheets" && isConsultantUser),
       retry: false,
     }
   );
@@ -314,24 +322,56 @@ export default function TimeTracking({
     }
   };
   const transition = async (entry: TimeEntry, nextStatus: TimeEntryStatus) => {
-    const error = await onTransition(entry.id, nextStatus);
-    await entriesQuery.refetch();
-    if (error) showToast(error);
-    else showToast(`Entry moved to ${nextStatus} in persistent records.`);
+    if (transitionPending) return;
+    setTransitionPending(true);
+    try {
+      const error = await onTransition(entry.id, nextStatus);
+      await entriesQuery.refetch();
+      if (error) showToast(error);
+      else showToast(`Entry moved to ${nextStatus} in persistent records.`);
+    } finally {
+      setTransitionPending(false);
+    }
   };
   const requestApproval = (entry: TimeEntry) => {
     setDetailsEntry(null);
     setConfirmingApproval(entry);
   };
   const reject = async () => {
-    if (!rejecting) return;
-    const error = await onTransition(rejecting.id, "Rejected", rejectionReason);
-    await entriesQuery.refetch();
-    if (error) showToast(error);
-    else {
-      showToast("Entry rejected and recorded in approval history.");
-      setRejecting(null);
-      setRejectionReason("");
+    if (!rejecting || transitionPending) return;
+    setTransitionPending(true);
+    try {
+      const error = await onTransition(
+        rejecting.id,
+        "Rejected",
+        rejectionReason
+      );
+      await entriesQuery.refetch();
+      if (error) showToast(error);
+      else {
+        showToast("Entry rejected and recorded in approval history.");
+        setRejecting(null);
+        setRejectionReason("");
+      }
+    } finally {
+      setTransitionPending(false);
+    }
+  };
+
+  const toggleConsultantAttendance = async () => {
+    try {
+      if (consultantAttendanceQuery.data?.isSignedIn) {
+        await consultantSignOut.mutateAsync();
+        showToast("Signed out of shift attendance.");
+      } else {
+        await consultantSignIn.mutateAsync();
+        showToast("Signed in for shift attendance.");
+      }
+      await consultantAttendanceQuery.refetch();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : "Could not update attendance."
+      );
     }
   };
 
@@ -352,22 +392,102 @@ export default function TimeTracking({
     const consultant = consultants.find(
       record => record.id === user.consultantId
     );
+    const isSignedIn = consultantAttendanceQuery.data?.isSignedIn ?? false;
+    const togglingAttendance =
+      consultantSignIn.isPending || consultantSignOut.isPending;
     return (
       <AppShell period={period} onPeriodChange={onPeriodChange}>
         <div className="dashboard-page time-tracking-page">
           <PageHeader
-            eyebrow="My attendance"
-            title="Billable hours"
-            description="Hours are calculated automatically from your sign-in and sign-out sessions. All signed-in time counts as billable."
+            eyebrow="My time & attendance"
+            title="Attendance & Project Time"
+            description="Track your daily shift attendance below and review your project time entries submitted for client delivery."
             actions={
-              <Link href="/" className="button button-primary">
-                Go to overview to sign in
-              </Link>
+              <button
+                type="button"
+                className={`button ${isSignedIn ? "button-quiet" : "button-primary"}`}
+                disabled={
+                  togglingAttendance || consultantAttendanceQuery.isLoading
+                }
+                onClick={() => void toggleConsultantAttendance()}
+              >
+                {togglingAttendance
+                  ? "Updating…"
+                  : isSignedIn
+                    ? "Sign off shift"
+                    : "Sign in to shift"}
+              </button>
             }
           />
           <AttendanceHoursGrid
             weeklyCapacityHours={consultant?.weeklyCapacityHours}
           />
+          <article
+            className="panel directory-panel"
+            style={{ marginTop: "20px" }}
+          >
+            <div className="directory-panel-header">
+              <PanelHeader
+                eyebrow="Project timesheets"
+                title="My project time entries"
+                detail="Approved and pending project hours logged under your consultant profile."
+              />
+            </div>
+            {entriesQuery.isLoading ? (
+              <BackendState loading />
+            ) : entriesQuery.error ? (
+              <BackendState
+                error={entriesQuery.error}
+                title="Project time entries unavailable"
+                onRetry={() => void entriesQuery.refetch()}
+              />
+            ) : sorted.length === 0 ? (
+              <EmptyState
+                title="No project time entries recorded for this period"
+                description="Project hours logged by your practice manager will appear here with approval status."
+              />
+            ) : (
+              <DataTable
+                className="time-entry-table"
+                aria-label="My project time entries"
+              >
+                <thead>
+                  <tr>
+                    <th>Work date</th>
+                    <th>Consultant</th>
+                    <th>Client / project</th>
+                    <th>Description</th>
+                    <th>Hours</th>
+                    <th>Type</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map(entry => (
+                    <TimeEntryRow
+                      key={entry.id}
+                      entry={entry}
+                      consultants={consultants}
+                      clients={clients}
+                      projects={projects}
+                      onEdit={() => {}}
+                      onSubmit={() => {}}
+                      onApprove={() => {}}
+                      onReject={() => {}}
+                      onDraft={() => {}}
+                      onDetails={() => setDetailsEntry(entry)}
+                      canWrite={false}
+                      canSubmit={false}
+                      canApprove={false}
+                      isOwnEntry
+                      canViewFinancials={false}
+                    />
+                  ))}
+                </tbody>
+              </DataTable>
+            )}
+          </article>
         </div>
       </AppShell>
     );
@@ -377,7 +497,7 @@ export default function TimeTracking({
       <div className="dashboard-page time-tracking-page">
         <div className="dev-banner">
           <span className="dev-banner-dot" />
-          Authenticated backend records
+          Live timesheet records
           <span className="dev-banner-separator">·</span>
           <span>Approvals are persisted with audit history</span>
         </div>
@@ -393,14 +513,16 @@ export default function TimeTracking({
                 : "Review submitted consultant time, confirm delivery details, and record approval decisions."
               : "Capture work, preserve billing context, and move entries through review."
           }
-          meta={isListView && entriesQuery.data ? (
-            <span className="last-updated">
-              <span className="pulse-dot" />
-              {view === "approvals"
-                ? `${formatNumber(totalEntries)} awaiting review`
-                : `${formatNumber(totalEntries)} entries`}
-            </span>
-          ) : undefined}
+          meta={
+            isListView && entriesQuery.data ? (
+              <span className="last-updated">
+                <span className="pulse-dot" />
+                {view === "approvals"
+                  ? `${formatNumber(totalEntries)} awaiting review`
+                  : `${formatNumber(totalEntries)} entries`}
+              </span>
+            ) : undefined
+          }
           actions={
             view === "timesheets" ? (
               <div className="timesheet-view-actions">
@@ -578,6 +700,18 @@ export default function TimeTracking({
                 </select>
                 <ChevronDown size={13} />
               </label>
+              {isFinanceApprovalQueue && (
+                <span
+                  style={{
+                    fontSize: "12px",
+                    color: "#047857",
+                    fontWeight: 600,
+                  }}
+                >
+                  Finance reviews billable entries; managers review non-billable
+                  work.
+                </span>
+              )}
               <label className="select-control directory-select">
                 <span className="sr-only">Filter by approval status</span>
                 <select
@@ -701,21 +835,29 @@ export default function TimeTracking({
                 ))}
               </tbody>
             </DataTable>
-            {entriesQuery.isLoading ? <BackendState loading /> : entriesQuery.error ? (
-              <BackendState error={entriesQuery.error} title="Time entries unavailable" onRetry={() => void entriesQuery.refetch()} />
-            ) : rows.length === 0 && (
-              <EmptyState
-                title={
-                  view === "approvals"
-                    ? "No submitted timesheets are awaiting approval"
-                    : "No time entries match this view"
-                }
-                description={
-                  view === "approvals"
-                    ? "The approval queue is clear for the selected filters."
-                    : "Try widening the date range or clearing a filter. No historical entries are fabricated when data is unavailable."
-                }
+            {entriesQuery.isLoading ? (
+              <BackendState loading />
+            ) : entriesQuery.error ? (
+              <BackendState
+                error={entriesQuery.error}
+                title="Time entries unavailable"
+                onRetry={() => void entriesQuery.refetch()}
               />
+            ) : (
+              rows.length === 0 && (
+                <EmptyState
+                  title={
+                    view === "approvals"
+                      ? "No submitted timesheets are awaiting approval"
+                      : "No time entries match this view"
+                  }
+                  description={
+                    view === "approvals"
+                      ? "The approval queue is clear for the selected filters."
+                      : "Try widening the date range or clearing a filter. No historical entries are fabricated when data is unavailable."
+                  }
+                />
+              )
             )}
             <div className="table-footer">
               <span>
@@ -832,12 +974,14 @@ export default function TimeTracking({
               </button>
               <button
                 className="button button-primary"
-                onClick={() => {
-                  void transition(confirmingApproval, "Approved");
+                disabled={transitionPending}
+                onClick={async () => {
+                  const target = confirmingApproval;
+                  await transition(target, "Approved");
                   setConfirmingApproval(null);
                 }}
               >
-                Confirm approval
+                {transitionPending ? "Approving…" : "Confirm approval"}
               </button>
             </div>
           </aside>
@@ -887,10 +1031,10 @@ export default function TimeTracking({
               </button>
               <button
                 className="button button-danger"
-                disabled={!rejectionReason.trim()}
+                disabled={!rejectionReason.trim() || transitionPending}
                 onClick={reject}
               >
-                Reject entry
+                {transitionPending ? "Rejecting…" : "Reject entry"}
               </button>
             </div>
           </aside>
@@ -1165,8 +1309,8 @@ function TimeEntryDetail({
                       {event.previousStatus} → {event.newStatus}
                     </strong>
                     <small>
-                      {new Date(event.createdAt).toLocaleString()} · User{" "}
-                      {event.actedBy.slice(0, 8)}
+                      {new Date(event.createdAt).toLocaleString()} ·{" "}
+                      {event.actedByName ?? `User ${event.actedBy.slice(0, 8)}`}
                     </small>
                     {event.rejectionReason && (
                       <small>Reason: {event.rejectionReason}</small>

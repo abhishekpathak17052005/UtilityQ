@@ -2701,7 +2701,7 @@ tbody tr:focus {
   }
 
   .breadcrumbs strong {
-    max-width: 112px;
+    max-width: 165px;
   }
 }
 
@@ -2721,7 +2721,7 @@ tbody tr:focus {
   }
 
   .breadcrumbs strong {
-    max-width: 84px;
+    max-width: 145px;
   }
 }
 
@@ -8652,12 +8652,14 @@ textarea {
 
   .time-entry-table.has-financials thead tr,
   .time-entry-table.has-financials tbody tr {
-    grid-template-columns: minmax(76px, .85fr) minmax(104px, 1.2fr) minmax(104px, 1.25fr) minmax(130px, 1.65fr) minmax(58px, .65fr) minmax(72px, .78fr) minmax(82px, .9fr) minmax(76px, .82fr) minmax(92px, 1fr);
+    grid-template-columns: minmax(76px, .8fr) minmax(100px, 1.1fr) minmax(104px, 1.15fr) minmax(140px, 1.45fr) minmax(58px, .58fr) minmax(78px, .78fr) minmax(90px, .88fr) minmax(78px, .78fr) minmax(144px, 1.3fr);
+    gap: 4px;
   }
 
   .time-entry-table:not(.has-financials) thead tr,
   .time-entry-table:not(.has-financials) tbody tr {
-    grid-template-columns: minmax(82px, .9fr) minmax(110px, 1.25fr) minmax(112px, 1.3fr) minmax(140px, 1.8fr) minmax(60px, .68fr) minmax(76px, .82fr) minmax(82px, .9fr) minmax(96px, 1.05fr);
+    grid-template-columns: minmax(82px, .85fr) minmax(106px, 1.15fr) minmax(112px, 1.2fr) minmax(150px, 1.6fr) minmax(60px, .62fr) minmax(80px, .8fr) minmax(82px, .82fr) minmax(144px, 1.3fr);
+    gap: 4px;
   }
 
   .time-entry-table thead {
@@ -8710,11 +8712,22 @@ textarea {
   }
 
   .time-entry-table .description-cell {
+    flex-direction: column;
     align-items: flex-start;
-    max-width: none;
+    max-width: 100%;
+    overflow: hidden;
     color: #40554a;
     font-size: 11px;
     line-height: 1.5;
+  }
+
+  .time-entry-table .description-cell > span {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .time-entry-table .number-cell {

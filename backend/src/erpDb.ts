@@ -619,19 +619,27 @@ function validateProject(input: ProjectInput) {
       message: "Project end date must be valid.",
     });
   }
+  if (input.startDate && input.endDate && input.endDate < input.startDate) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Project end date must not be before start date.",
+    });
+  }
 }
 
 async function assertProjectClient(
   db: Awaited<ReturnType<typeof requireMongoDb>>,
-  input: ProjectInput
+  input: ProjectInput,
+  actor?: User
 ) {
   const client = await collection<ClientDocument>(db, "clients").findOne({
     _id: recordId(input.clientId),
+    ...(actor ? orgFilter(actor) : {}),
   });
   if (!client)
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Project client does not exist.",
+      message: "Project client does not exist in your organization.",
     });
   return client;
 }
@@ -639,9 +647,11 @@ async function assertProjectClient(
 export async function createProject(input: ProjectInput, actor?: User) {
   validateProject(input);
   const db = await requireMongoDb();
-  await assertProjectClient(db, input);
+  const client = await assertProjectClient(db, input, actor);
   const now = new Date();
-  const orgId = actor?.organizationId ? recordId(actor.organizationId) : null;
+  const orgId = actor?.organizationId
+    ? recordId(actor.organizationId)
+    : (client.organizationId ?? null);
   try {
     const result = await collection<ProjectDocument>(db, "projects").insertOne({
       _id: new ObjectId(),
@@ -672,7 +682,7 @@ export async function updateProject(
 ) {
   validateProject(input);
   const db = await requireMongoDb();
-  await assertProjectClient(db, input);
+  await assertProjectClient(db, input, actor);
   const key = recordId(value);
   const current = await collection<ProjectDocument>(db, "projects").findOne({
     _id: key,
@@ -713,22 +723,43 @@ export async function updateProject(
 
 async function resolveContext(
   db: Awaited<ReturnType<typeof requireMongoDb>>,
-  input: TimeEntryInput
+  input: TimeEntryInput,
+  actor: User
 ) {
   const consultantId = recordId(input.consultantId);
   const clientId = recordId(input.clientId);
   const projectId = recordId(input.projectId);
+  const scope = orgFilter(actor);
   const [consultant, client, project] = await Promise.all([
     collection<ConsultantDocument>(db, "consultants").findOne({
       _id: consultantId,
+      ...scope,
     }),
-    collection<ClientDocument>(db, "clients").findOne({ _id: clientId }),
-    collection<ProjectDocument>(db, "projects").findOne({ _id: projectId }),
+    collection<ClientDocument>(db, "clients").findOne({
+      _id: clientId,
+      ...scope,
+    }),
+    collection<ProjectDocument>(db, "projects").findOne({
+      _id: projectId,
+      ...scope,
+    }),
   ]);
   if (!consultant || !client || !project) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Consultant, client, and project relationships must be valid.",
+      message:
+        "Consultant, client, and project relationships must exist within your organization.",
+    });
+  }
+  const orgIds = new Set(
+    [consultant, client, project].map(
+      doc => doc.organizationId?.toHexString() ?? null
+    )
+  );
+  if (orgIds.size > 1) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Cross-organization references are not permitted.",
     });
   }
   if (!project.clientId.equals(clientId)) {
@@ -838,20 +869,20 @@ export async function listTimeEntries(
           ...entry,
           clientReference: client
             ? {
-              id: id(client._id),
-              name: client.name,
-              status: client.status,
-              defaultCurrency: client.defaultCurrency,
-            }
+                id: id(client._id),
+                name: client.name,
+                status: client.status,
+                defaultCurrency: client.defaultCurrency,
+              }
             : null,
           projectReference: project
             ? {
-              id: id(project._id),
-              clientId: id(project.clientId),
-              name: project.name,
-              status: project.status,
-              billingCurrency: project.billingCurrency,
-            }
+                id: id(project._id),
+                clientId: id(project.clientId),
+                name: project.name,
+                status: project.status,
+                billingCurrency: project.billingCurrency,
+              }
             : null,
         };
       }),
@@ -881,7 +912,7 @@ export async function createTimeEntry(input: TimeEntryInput, actor: User) {
   validateEntry(input);
   assertRecordScope(actor, input.consultantId);
   const db = await requireMongoDb();
-  const context = await resolveContext(db, input);
+  const context = await resolveContext(db, input, actor);
   const currency =
     input.billingClassification === "Billable"
       ? (input.currency ?? context.project.billingCurrency)
@@ -889,6 +920,15 @@ export async function createTimeEntry(input: TimeEntryInput, actor: User) {
   const isPrivileged =
     hasPermission(actor.role, "consultants.manage") ||
     hasPermission(actor.role, "metrics.financial");
+  if (
+    input.billingClassification === "Billable" &&
+    context.consultant.currency !== context.project.billingCurrency
+  ) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Consultant billing currency (${context.consultant.currency}) must match project billing currency (${context.project.billingCurrency}).`,
+    });
+  }
   const rate =
     input.billingClassification === "Billable"
       ? isPrivileged && input.billingRate != null
@@ -970,7 +1010,7 @@ export async function updateTimeEntry(
       code: "BAD_REQUEST",
       message: "Only draft or rejected time entries can be edited.",
     });
-  const context = await resolveContext(db, input);
+  const context = await resolveContext(db, input, actor);
   if (
     await collection<TimeEntryDocument>(db, "timeEntries").findOne(
       duplicateFilter(input, key)
@@ -987,6 +1027,15 @@ export async function updateTimeEntry(
   const isPrivileged =
     hasPermission(actor.role, "consultants.manage") ||
     hasPermission(actor.role, "metrics.financial");
+  if (
+    input.billingClassification === "Billable" &&
+    context.consultant.currency !== context.project.billingCurrency
+  ) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Consultant billing currency (${context.consultant.currency}) must match project billing currency (${context.project.billingCurrency}).`,
+    });
+  }
   const rate =
     input.billingClassification === "Billable"
       ? (current.billingRateSnapshot ??
@@ -1058,16 +1107,16 @@ async function notifyTimesheetTransition(
     }
 
     if (nextStatus === "Submitted") {
-      const managersAndAdmins = await collection<MongoUser>(db, "users")
+      const approversAndAdmins = await collection<MongoUser>(db, "users")
         .find({
           organizationId: entry.organizationId,
-          role: { $in: ["admin", "manager"] },
+          role: { $in: ["admin", "finance"] },
           status: "active",
         })
         .toArray();
 
       const actorName = actor.name?.trim() || "A consultant";
-      for (const recipient of managersAndAdmins) {
+      for (const recipient of approversAndAdmins) {
         if (recipient._id.toHexString() === actor.id) continue;
         await createNotification({
           recipientUserId: recipient._id,
@@ -1166,6 +1215,31 @@ async function executeTimeEntryTransition(
       throw new TRPCError({
         code: "FORBIDDEN",
         message: "You cannot approve or reject your own time entry.",
+      });
+    }
+  }
+  if (
+    nextStatus === "Approved" &&
+    current.billingClassification === "Billable"
+  ) {
+    const [consultant, project] = await Promise.all([
+      collection<ConsultantDocument>(db, "consultants").findOne(
+        { _id: current.consultantId },
+        session ? { session } : undefined
+      ),
+      collection<ProjectDocument>(db, "projects").findOne(
+        { _id: current.projectId },
+        session ? { session } : undefined
+      ),
+    ]);
+    if (
+      consultant &&
+      project &&
+      consultant.currency !== project.billingCurrency
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: `Cannot approve entry: consultant currency (${consultant.currency}) does not match project currency (${project.billingCurrency}).`,
       });
     }
   }
@@ -1832,15 +1906,36 @@ export async function listApprovalHistory(value: string, actor: User) {
     .find({ timeEntryId: recordId(value) })
     .sort({ createdAt: -1 })
     .toArray();
-  return rows.map(row => ({
-    id: id(row._id),
-    timeEntryId: id(row.timeEntryId),
-    previousStatus: row.previousStatus,
-    newStatus: row.newStatus,
-    actedBy: id(row.actedBy),
-    rejectionReason: row.rejectionReason,
-    createdAt: date(row.createdAt) ?? "",
-  }));
+  const actorIds = Array.from(new Set(rows.map(row => id(row.actedBy)))).map(
+    uid => recordId(uid)
+  );
+  const actors =
+    actorIds.length > 0
+      ? await collection<MongoUser>(db, "users")
+          .find({ _id: { $in: actorIds } })
+          .project<{
+            _id: ObjectId;
+            name?: string | null;
+            email?: string | null;
+          }>({ name: 1, email: 1 })
+          .toArray()
+      : [];
+  const actorNameMap = new Map(
+    actors.map(u => [id(u._id), u.name?.trim() || u.email?.trim() || null])
+  );
+  return rows.map(row => {
+    const actedBy = id(row.actedBy);
+    return {
+      id: id(row._id),
+      timeEntryId: id(row.timeEntryId),
+      previousStatus: row.previousStatus,
+      newStatus: row.newStatus,
+      actedBy,
+      actedByName: actorNameMap.get(actedBy) ?? null,
+      rejectionReason: row.rejectionReason,
+      createdAt: date(row.createdAt) ?? "",
+    };
+  });
 }
 
 function attendanceFilter(actor: User): Filter<AttendanceDocument> {
@@ -1931,9 +2026,9 @@ export async function getAttendanceStatus(actor: User) {
     openSession: openSession ? serializeAttendance(openSession) : null,
     openSessionMinutes: openSession
       ? Math.max(
-        0,
-        Math.floor((now.getTime() - openSession.signInAt.getTime()) / 60000)
-      )
+          0,
+          Math.floor((now.getTime() - openSession.signInAt.getTime()) / 60000)
+        )
       : 0,
     todayMinutes: sumAttendanceMinutesInRange(
       todaySessions,
@@ -2019,21 +2114,21 @@ export async function listOrganizationAttendance(actor: User) {
   const [rows, presenceRows, billableTotals] = await Promise.all([
     userIds.length > 0
       ? collection<AttendanceDocument>(db, "attendance")
-        .find({
-          userId: { $in: userIds },
-          signInAt: { $lt: tomorrowStart },
-          $or: [{ signOutAt: null }, { signOutAt: { $gt: todayStart } }],
-        })
-        .sort({ signInAt: -1 })
-        .toArray()
+          .find({
+            userId: { $in: userIds },
+            signInAt: { $lt: tomorrowStart },
+            $or: [{ signOutAt: null }, { signOutAt: { $gt: todayStart } }],
+          })
+          .sort({ signInAt: -1 })
+          .toArray()
       : Promise.resolve([] as AttendanceDocument[]),
     userIds.length > 0
       ? collection<UserPresenceDocument>(db, "userPresence")
-        .find({
-          userId: { $in: userIds },
-          lastSeenAt: { $gte: presenceCutoff },
-        })
-        .toArray()
+          .find({
+            userId: { $in: userIds },
+            lastSeenAt: { $gte: presenceCutoff },
+          })
+          .toArray()
       : Promise.resolve([] as UserPresenceDocument[]),
     collection<TimeEntryDocument>(db, "timeEntries")
       .aggregate<{
@@ -2104,7 +2199,7 @@ export async function listOrganizationAttendance(actor: User) {
           : 0,
         approvedBillableHours: account.consultantId
           ? (billableByConsultant.get(account.consultantId)
-            ?.approvedBillableHours ?? 0)
+              ?.approvedBillableHours ?? 0)
           : 0,
       };
     })
@@ -2122,11 +2217,7 @@ export async function signInAttendance(actor: User) {
   const attendance = collection<AttendanceDocument>(db, "attendance");
   const filter = attendanceFilter(actor);
   const openSession = await attendance.findOne({ ...filter, signOutAt: null });
-  if (openSession)
-    throw new TRPCError({
-      code: "CONFLICT",
-      message: "You are already signed in.",
-    });
+  if (openSession) return getAttendanceStatus(actor);
 
   const organizationId = actor.organizationId
     ? recordId(actor.organizationId)
@@ -2155,11 +2246,7 @@ export async function signOutAttendance(actor: User) {
     ...attendanceFilter(actor),
     signOutAt: null,
   });
-  if (!openSession)
-    throw new TRPCError({
-      code: "CONFLICT",
-      message: "You are not currently signed in.",
-    });
+  if (!openSession) return getAttendanceStatus(actor);
 
   const durationMinutes = Math.max(
     0,

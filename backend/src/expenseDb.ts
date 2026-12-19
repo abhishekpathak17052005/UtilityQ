@@ -10,6 +10,7 @@ import {
   type ConsultantDocument,
   type ClientDocument,
   type ProjectDocument,
+  type MongoUser,
 } from "./mongo";
 import {
   assertNotSelfApproval,
@@ -176,8 +177,12 @@ export async function createExpense(input: ExpenseInput, actor: User) {
       message: "Amount must be greater than zero.",
     });
 
-  // Validate client & project existence
-  const [client, project] = await Promise.all([
+  // Validate consultant, client & project existence within organization scope
+  const [consultant, client, project] = await Promise.all([
+    collection<ConsultantDocument>(db, "consultants").findOne({
+      _id: recordId(cId),
+      ...orgFilter(actor),
+    }),
     collection<ClientDocument>(db, "clients").findOne({
       _id: recordId(input.clientId),
       ...orgFilter(actor),
@@ -188,10 +193,21 @@ export async function createExpense(input: ExpenseInput, actor: User) {
     }),
   ]);
 
+  if (!consultant)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Consultant not found in your organization.",
+    });
   if (!client)
     throw new TRPCError({ code: "BAD_REQUEST", message: "Client not found." });
   if (!project)
     throw new TRPCError({ code: "BAD_REQUEST", message: "Project not found." });
+  if (!project.clientId.equals(client._id)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Project must belong to the selected client.",
+    });
+  }
 
   const now = new Date();
   const doc: ExpenseDocument = {
@@ -257,6 +273,38 @@ export async function updateExpense(
     });
   }
 
+  if (!input.description.trim())
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Description is required.",
+    });
+  if (input.amount <= 0)
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Amount must be greater than zero.",
+    });
+
+  const [client, project] = await Promise.all([
+    collection<ClientDocument>(db, "clients").findOne({
+      _id: recordId(input.clientId),
+      ...orgFilter(actor),
+    }),
+    collection<ProjectDocument>(db, "projects").findOne({
+      _id: recordId(input.projectId),
+      ...orgFilter(actor),
+    }),
+  ]);
+  if (!client)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Client not found." });
+  if (!project)
+    throw new TRPCError({ code: "BAD_REQUEST", message: "Project not found." });
+  if (!project.clientId.equals(client._id)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Project must belong to the selected client.",
+    });
+  }
+
   await col.updateOne(
     { _id: current._id },
     {
@@ -319,6 +367,32 @@ export async function submitExpense(expenseId: string, actor: User) {
     }
   );
 
+  if (current.organizationId) {
+    try {
+      const reviewers = await collection<MongoUser>(db, "users")
+        .find({
+          organizationId: current.organizationId,
+          role: { $in: ["finance", "manager"] },
+          status: "active",
+        })
+        .toArray();
+      const actorName = actor.name?.trim() || "A team member";
+      for (const reviewer of reviewers) {
+        if (reviewer._id.toHexString() === actor.id) continue;
+        await createNotification({
+          recipientUserId: reviewer._id,
+          organizationId: current.organizationId,
+          type: "SYSTEM",
+          title: "Expense Submitted for Review",
+          message: `${actorName} submitted an expense (${current.currency} ${current.amount.toFixed(2)}) for review.`,
+          relatedRequestId: current._id,
+        });
+      }
+    } catch {
+      // Non-critical notification dispatch failure should not fail submission.
+    }
+  }
+
   return getExpense(expenseId, actor);
 }
 
@@ -361,6 +435,17 @@ export async function approveExpense(expenseId: string, actor: User) {
       },
     }
   );
+
+  if (current.organizationId && current.createdBy.toHexString() !== actor.id) {
+    await createNotification({
+      recipientUserId: current.createdBy,
+      organizationId: current.organizationId,
+      type: "SYSTEM",
+      title: "Expense Approved",
+      message: `Your expense (${current.currency} ${current.amount.toFixed(2)}) was approved.`,
+      relatedRequestId: current._id,
+    }).catch(() => undefined);
+  }
 
   return getExpense(expenseId, actor);
 }
@@ -415,6 +500,17 @@ export async function rejectExpense(
       },
     }
   );
+
+  if (current.organizationId && current.createdBy.toHexString() !== actor.id) {
+    await createNotification({
+      recipientUserId: current.createdBy,
+      organizationId: current.organizationId,
+      type: "SYSTEM",
+      title: "Expense Rejected",
+      message: `Your expense (${current.currency} ${current.amount.toFixed(2)}) was rejected. Reason: ${reason.trim()}`,
+      relatedRequestId: current._id,
+    }).catch(() => undefined);
+  }
 
   return getExpense(expenseId, actor);
 }

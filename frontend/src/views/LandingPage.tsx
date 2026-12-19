@@ -118,7 +118,20 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   // Newsletter & Footer state
   const [newsletterEmail, setNewsletterEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [subscribeError, setSubscribeError] = useState<string | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
+
+  const subscribeMutation = trpc.system.subscribeUpdates.useMutation({
+    onSuccess: () => {
+      setSubscribeError(null);
+      setSubscribed(true);
+      setNewsletterEmail("");
+      setTimeout(() => setSubscribed(false), 5000);
+    },
+    onError: err => {
+      setSubscribeError(err.message || "Unable to subscribe right now.");
+    },
+  });
 
   useEffect(() => {
     const handleScroll = () => {
@@ -130,11 +143,10 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   const handleSubscribe = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newsletterEmail.trim()) {
-      setSubscribed(true);
-      setTimeout(() => setSubscribed(false), 5000);
-      setNewsletterEmail("");
-    }
+    const trimmed = newsletterEmail.trim();
+    if (!trimmed) return;
+    setSubscribeError(null);
+    subscribeMutation.mutate({ email: trimmed });
   };
 
   const scrollToTop = () => {
@@ -493,7 +505,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   fontSize: "14px",
                 }}
               >
-                NX
+                UQ
               </div>
               <div>
                 <h4
@@ -1230,8 +1242,8 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               </div>
               <p className="footer-desc">
                 UtilityQ provides tools for consultant operations, with
-                organization scoping and role-based access controls. Review
-                your organization’s requirements before storing sensitive data.
+                organization scoping and role-based access controls. Review your
+                organization’s requirements before storing sensitive data.
               </p>
               <div className="footer-social-row">
                 <a
@@ -1356,8 +1368,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                       style={{ marginBottom: "8px" }}
                     >
                       <span>
-                        Subscribe for
-                        <br />
+                        Subscribe for <br />
                         latest updates
                       </span>
                       <Mail size={22} />
@@ -1365,13 +1376,31 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     <div className="footer-subscribe-input-row">
                       <input
                         type="email"
+                        aria-label="Email address for product updates"
                         placeholder="Enter your email"
                         value={newsletterEmail}
                         onChange={e => setNewsletterEmail(e.target.value)}
                         required
                       />
-                      <button type="submit">Join</button>
+                      <button
+                        type="submit"
+                        disabled={subscribeMutation.isPending}
+                      >
+                        {subscribeMutation.isPending ? "Joining..." : "Join"}
+                      </button>
                     </div>
+                    {subscribeError && (
+                      <p
+                        role="alert"
+                        style={{
+                          margin: "6px 0 0",
+                          fontSize: "12px",
+                          color: "#FCA5A5",
+                        }}
+                      >
+                        {subscribeError}
+                      </p>
+                    )}
                   </form>
                 )}
               </div>
@@ -1381,8 +1410,8 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           {/* Bottom Copyright Row */}
           <div className="footer-bottom-bar">
             <span>
-              © 2026 UtilityQ All rights reserved. Built for
-              strict financial integrity.
+              © 2026 UtilityQ All rights reserved. Built for strict financial
+              integrity.
             </span>
             <span>Version 1.0.0 · Preview</span>
           </div>

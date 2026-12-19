@@ -12,6 +12,7 @@ import {
 } from "../core/trpc";
 import {
   approveJoinRequest,
+  clearUserPresence,
   consumePasswordReset,
   consumePasswordResetForUser,
   countAdmins,
@@ -43,6 +44,13 @@ import { normalizeEmail, verifyPassword } from "../password";
 import { getOrganizationAdminOverview } from "../organizationAdminDb";
 import { clearDistributedRateLimit, consumeRateLimit } from "../rateLimiter";
 import { userRole, userStatus } from "./schemas";
+
+function isMobileClientRequest(
+  req: { headers?: Record<string, unknown> } | undefined
+): boolean {
+  const header = req?.headers?.["x-nexcore-client"];
+  return typeof header === "string" && header.trim().toLowerCase() === "mobile";
+}
 
 export const authRouter = router({
   me: publicProcedure.query(opts => opts.ctx.user),
@@ -89,7 +97,9 @@ export const authRouter = router({
         name: user.name || user.email || "",
       });
       ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
-      return user;
+      return isMobileClientRequest(ctx.req)
+        ? { ...user, sessionToken: token }
+        : user;
     }),
   registerOrganization: publicProcedure
     .input(
@@ -154,7 +164,7 @@ export const authRouter = router({
       });
       ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
 
-      return {
+      const result = {
         user: {
           ...user,
           organizationId: org.id,
@@ -162,6 +172,9 @@ export const authRouter = router({
         },
         organization: org,
       };
+      return isMobileClientRequest(ctx.req)
+        ? { ...result, sessionToken: token }
+        : result;
     }),
   signup: publicProcedure
     .input(
@@ -212,7 +225,9 @@ export const authRouter = router({
         name: user.name || user.email || "",
       });
       ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
-      return user;
+      return isMobileClientRequest(ctx.req)
+        ? { ...user, sessionToken: token }
+        : user;
     }),
   login: publicProcedure
     .input(
@@ -255,7 +270,7 @@ export const authRouter = router({
       ctx.res.cookie(COOKIE_NAME, token, getSessionCookieOptions(ctx.req));
       await upsertUser({ openId: user.openId, lastSignedIn: new Date() });
 
-      return {
+      const payload = {
         id: user._id.toHexString(),
         openId: user.openId,
         employeeId:
@@ -269,6 +284,9 @@ export const authRouter = router({
         organizationId: user.organizationId?.toHexString() ?? null,
         consultantId: user.consultantId?.toHexString() ?? null,
       };
+      return isMobileClientRequest(ctx.req)
+        ? { ...payload, sessionToken: token }
+        : payload;
     }),
   requestPasswordReset: publicProcedure
     .input(
@@ -409,7 +427,10 @@ export const authRouter = router({
       await clearDistributedRateLimit(rateLimitKey);
       return { success: true } as const;
     }),
-  logout: publicProcedure.mutation(({ ctx }) => {
+  logout: publicProcedure.mutation(async ({ ctx }) => {
+    if (ctx.user?.id) {
+      await clearUserPresence(ctx.user.id).catch(() => undefined);
+    }
     const cookieOptions = getSessionCookieOptions(ctx.req);
     ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
     return { success: true } as const;

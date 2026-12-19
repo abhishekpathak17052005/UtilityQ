@@ -70,32 +70,64 @@ export default function RevenueAnalytics({
     retry: false,
     staleTime: 30_000,
   });
-  const entries = trpc.revenue.entries.useQuery({
-    ...dateRange,
-    page,
-    currency: selectedCurrency === "All" ? undefined : selectedCurrency,
-    search: search || undefined,
-  }, { enabled: hasFinancialPermission, retry: false });
+  const entries = trpc.revenue.entries.useQuery(
+    {
+      ...dateRange,
+      page,
+      currency: selectedCurrency === "All" ? undefined : selectedCurrency,
+      search: search || undefined,
+    },
+    { enabled: hasFinancialPermission, retry: false }
+  );
 
-  const consultantById = useMemo(() => new Map(consultants.map(row => [row.id, row])), [consultants]);
-  const clientById = useMemo(() => new Map(clients.map(row => [row.id, row])), [clients]);
-  const projectById = useMemo(() => new Map(projects.map(row => [row.id, row])), [projects]);
+  const consultantById = useMemo(
+    () => new Map(consultants.map(row => [row.id, row])),
+    [consultants]
+  );
+  const clientById = useMemo(
+    () => new Map(clients.map(row => [row.id, row])),
+    [clients]
+  );
+  const projectById = useMemo(
+    () => new Map(projects.map(row => [row.id, row])),
+    [projects]
+  );
   const empty = { billableHours: 0, estimatedRevenue: 0, count: 0 };
   const revenueByCurrency = {
-    USD: empty, EUR: empty, GBP: empty, INR: empty,
-    ...Object.fromEntries((summary.data?.currencies ?? []).map(row => [row.currency, row])),
+    USD: empty,
+    EUR: empty,
+    GBP: empty,
+    INR: empty,
+    ...Object.fromEntries(
+      (summary.data?.currencies ?? []).map(row => [row.currency, row])
+    ),
   };
-  const revenueByClient = (summary.data?.clients ?? []).flatMap(row => {
-    const client = row.id && clientById.get(row.id);
-    return client ? [{ ...client, ...row, id: client.id }] : [];
-  }).sort((a, b) => a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency));
-  const revenueByConsultant = (summary.data?.consultants ?? []).flatMap(row => {
-    const consultant = row.id && consultantById.get(row.id);
-    return consultant ? [{ ...consultant, ...row, id: consultant.id }] : [];
-  }).sort((a, b) => a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency));
-  const availableCurrencies = (summary.data?.currencies ?? []).map(row => row.currency).sort();
+  const revenueByClient = (summary.data?.clients ?? [])
+    .flatMap(row => {
+      const client = row.id && clientById.get(row.id);
+      return client ? [{ ...client, ...row, id: client.id }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency)
+    );
+  const revenueByConsultant = (summary.data?.consultants ?? [])
+    .flatMap(row => {
+      const consultant = row.id && consultantById.get(row.id);
+      return consultant ? [{ ...consultant, ...row, id: consultant.id }] : [];
+    })
+    .sort(
+      (a, b) =>
+        a.name.localeCompare(b.name) || a.currency.localeCompare(b.currency)
+    );
+  const availableCurrencies = (summary.data?.currencies ?? [])
+    .map(row => row.currency)
+    .sort();
   const filteredRecords = entries.data?.items ?? [];
-  const lastPage = Math.max(1, Math.ceil((entries.data?.total ?? 0) / (entries.data?.pageSize ?? 25)));
+  const lastPage = Math.max(
+    1,
+    Math.ceil((entries.data?.total ?? 0) / (entries.data?.pageSize ?? 25))
+  );
 
   useEffect(() => {
     if (entries.data && page > lastPage) setPage(lastPage);
@@ -246,7 +278,7 @@ export default function RevenueAnalytics({
             <AlertCircle size={19} className="revenue-disclosure-icon" />
             <div className="revenue-disclosure-copy">
               <strong>Revenue note:</strong> Estimates use billable hours and
-              saved rates. Invoiced revenue and payments aren’t available.
+              saved rates. Manage issued invoices and payments in Invoices.
             </div>
           </div>
         </div>
@@ -485,20 +517,44 @@ export default function RevenueAnalytics({
               </tbody>
             </table>
           </div>
-          {entries.isLoading ? <BackendState loading /> : entries.error ? (
-            <BackendState error={entries.error} title="Supporting entries unavailable" onRetry={() => void entries.refetch()} />
-          ) : filteredRecords.length === 0 && (
-            <EmptyState
-              title="No supporting records found"
-              description="No billable time entries match the selected filters."
+          {entries.isLoading ? (
+            <BackendState loading />
+          ) : entries.error ? (
+            <BackendState
+              error={entries.error}
+              title="Supporting entries unavailable"
+              onRetry={() => void entries.refetch()}
             />
+          ) : (
+            filteredRecords.length === 0 && (
+              <EmptyState
+                title="No supporting records found"
+                description="No billable time entries match the selected filters."
+              />
+            )
           )}
           {lastPage > 1 && (
             <div className="table-footer">
-              <span>Page {page} of {lastPage}</span>
+              <span>
+                Page {page} of {lastPage}
+              </span>
               <div className="pagination-controls">
-                <button type="button" className="button button-quiet" onClick={() => setPage(current => current - 1)} disabled={page <= 1}>Previous</button>
-                <button type="button" className="button button-quiet" onClick={() => setPage(current => current + 1)} disabled={page >= lastPage}>Next</button>
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => setPage(current => current - 1)}
+                  disabled={page <= 1}
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="button button-quiet"
+                  onClick={() => setPage(current => current + 1)}
+                  disabled={page >= lastPage}
+                >
+                  Next
+                </button>
               </div>
             </div>
           )}

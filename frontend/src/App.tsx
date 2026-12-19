@@ -47,17 +47,41 @@ const Reports = lazy(() => import("./views/Reports"));
 const Settings = lazy(() => import("./views/Settings"));
 const Superadmin = lazy(() => import("./views/Superadmin"));
 const LandingPage = lazy(() => import("./views/LandingPage"));
-const OnboardingPage = lazy(() => import("./views/OnboardingPage").then(module => ({ default: module.OnboardingPage })));
-const PendingApprovalView = lazy(() => import("./views/PendingApprovalView").then(module => ({ default: module.PendingApprovalView })));
+const OnboardingPage = lazy(() =>
+  import("./views/OnboardingPage").then(module => ({
+    default: module.OnboardingPage,
+  }))
+);
+const PendingApprovalView = lazy(() =>
+  import("./views/PendingApprovalView").then(module => ({
+    default: module.PendingApprovalView,
+  }))
+);
 const PublicInfoPage = lazy(() => import("./views/PublicInfoPage"));
 
 const REFERENCE_STALE_TIME = 60_000;
 const directoryRoutes = new Set([
-  "/consultants", "/time-tracking", "/approvals", "/clients-projects", "/clients", "/projects",
-  "/retainers", "/invoices", "/expenses", "/revenue", "/reports",
+  "/consultants",
+  "/time-tracking",
+  "/approvals",
+  "/clients-projects",
+  "/clients",
+  "/projects",
+  "/retainers",
+  "/invoices",
+  "/expenses",
+  "/revenue",
+  "/reports",
 ]);
 const consultantRoutes = new Set([
-  "/consultants", "/time-tracking", "/approvals", "/utilization", "/revenue", "/expenses", "/reports", "/settings",
+  "/consultants",
+  "/time-tracking",
+  "/approvals",
+  "/utilization",
+  "/revenue",
+  "/expenses",
+  "/reports",
+  "/settings",
 ]);
 
 interface RouterProps {
@@ -123,6 +147,16 @@ interface RouterProps {
   onActivateRetainer: (id: string) => Promise<void>;
   onTerminateRetainer: (id: string) => Promise<void>;
   onRetry: () => void;
+}
+
+function CanonicalRouteRedirect({ to }: { to: string }) {
+  const [location, setLocation] = useLocation();
+  useLayoutEffect(() => {
+    if (location === "/") {
+      setLocation(to, { replace: true });
+    }
+  }, [location, setLocation, to]);
+  return null;
 }
 
 function ProtectedView({
@@ -430,6 +464,7 @@ function Router({
           if (user.role === "superadmin" && !scopedOrgId) {
             return (
               <ProtectedView permission="platform.manage">
+                <CanonicalRouteRedirect to="/superadmin" />
                 <Superadmin period={period} onPeriodChange={onPeriodChange} />
               </ProtectedView>
             );
@@ -437,6 +472,7 @@ function Router({
           if (user.role === "admin" || user.role === "superadmin") {
             return (
               <ProtectedView permission="users.manage">
+                <CanonicalRouteRedirect to="/admin" />
                 <AdminDashboard
                   period={period}
                   onPeriodChange={onPeriodChange}
@@ -678,15 +714,18 @@ function App() {
   );
   const isConsultant = role === "consultant";
   const route = location.replace(/\/+$/, "") || "/";
-  const usesOverview = route === "/overview" ||
+  const usesOverview =
+    route === "/overview" ||
     (route === "/" && role !== "admin" && role !== "superadmin");
   const usesDirectory = directoryRoutes.has(route);
-  const usesWorkOptions = isActiveMember && isConsultant &&
-    route === "/expenses";
+  const usesWorkOptions =
+    isActiveMember && isConsultant && route === "/expenses";
   const canViewFinancials =
     isActiveMember && roleHasPermission(role, "metrics.financial");
   const canReadConsultants =
-    isActiveMember && (usesOverview || consultantRoutes.has(route)) && roleHasPermission(role, "consultants.read");
+    isActiveMember &&
+    (usesOverview || consultantRoutes.has(route)) &&
+    roleHasPermission(role, "consultants.read");
   const canReadClients =
     isActiveMember && usesDirectory && roleHasPermission(role, "clients.read");
   const canReadProjects =
@@ -758,7 +797,9 @@ function App() {
       utils.auth.me.setData(undefined, null);
       queryClient.removeQueries({
         predicate: ({ queryKey }) =>
-          !Array.isArray(queryKey[0]) || queryKey[0][0] !== "auth" || queryKey[0][1] !== "me",
+          !Array.isArray(queryKey[0]) ||
+          queryKey[0][0] !== "auth" ||
+          queryKey[0][1] !== "me",
       });
     } catch {
       // Silently continue
@@ -773,13 +814,18 @@ function App() {
   const backendStatus: BackendStatus = {
     enabled: true,
     loading: activeQueries.some(query => query.isLoading),
-    error: activeQueries.find(query => query.error && query.data === undefined)?.error ?? null,
-    ready: isActiveMember && activeQueries.every(query => query.data !== undefined),
+    error:
+      activeQueries.find(query => query.error && query.data === undefined)
+        ?.error ?? null,
+    ready:
+      isActiveMember && activeQueries.every(query => query.data !== undefined),
   };
 
   const consultants = consultantQuery.data ?? [];
-  const clients = (isConsultant ? workOptionsQuery.data?.clients : clientQuery.data) ?? [];
-  const projects = (isConsultant ? workOptionsQuery.data?.projects : projectQuery.data) ?? [];
+  const clients =
+    (isConsultant ? workOptionsQuery.data?.clients : clientQuery.data) ?? [];
+  const projects =
+    (isConsultant ? workOptionsQuery.data?.projects : projectQuery.data) ?? [];
   const retainers = retainerQuery.data ?? [];
 
   const handleCreateConsultant = async (values: ConsultantFormValues) => {
@@ -919,14 +965,19 @@ function App() {
     }
   };
 
-  const refreshTimeEntryCaches = () => Promise.all([
-    utils.timeEntries.invalidate(undefined, { refetchType: "none" }),
-    utils.organizations.adminOverview.invalidate(undefined, { refetchType: "none" }),
-    utils.projects.budgetSummaries.invalidate(undefined, { refetchType: "none" }),
-    utils.alerts.operational.invalidate(undefined, { refetchType: "none" }),
-    utils.retainers.invalidate(undefined, { refetchType: "none" }),
-    utils.revenue.invalidate(undefined, { refetchType: "none" }),
-  ]);
+  const refreshTimeEntryCaches = () =>
+    Promise.all([
+      utils.timeEntries.invalidate(undefined, { refetchType: "none" }),
+      utils.organizations.adminOverview.invalidate(undefined, {
+        refetchType: "none",
+      }),
+      utils.projects.budgetSummaries.invalidate(undefined, {
+        refetchType: "none",
+      }),
+      utils.alerts.operational.invalidate(undefined, { refetchType: "none" }),
+      utils.retainers.invalidate(undefined, { refetchType: "none" }),
+      utils.revenue.invalidate(undefined, { refetchType: "none" }),
+    ]);
 
   const toApiRetainer = (values: RetainerFormValues) => ({
     ...values,
@@ -975,30 +1026,30 @@ function App() {
             }}
           >
             <Suspense fallback={<LoadingScreen message="Loading this page" />}>
-            <Router
-              period={period}
-              onPeriodChange={setPeriod}
-              consultants={consultants}
-              clients={clients}
-              projects={projects}
-              retainers={retainers}
-              backendStatus={backendStatus}
-              onCreateConsultant={handleCreateConsultant}
-              onUpdateConsultant={handleUpdateConsultant}
-              onDeactivateConsultant={handleDeactivateConsultant}
-              onCreateClient={handleCreateClient}
-              onUpdateClient={handleUpdateClient}
-              onCreateProject={handleCreateProject}
-              onUpdateProject={handleUpdateProject}
-              onTimeEntryCreate={handleCreateTimeEntry}
-              onTimeEntryUpdate={handleUpdateTimeEntry}
-              onTimeEntryTransition={handleTransitionTimeEntry}
-              onCreateRetainer={handleCreateRetainer}
-              onUpdateRetainer={handleUpdateRetainer}
-              onActivateRetainer={handleActivateRetainer}
-              onTerminateRetainer={handleTerminateRetainer}
-              onRetry={refetchBackend}
-            />
+              <Router
+                period={period}
+                onPeriodChange={setPeriod}
+                consultants={consultants}
+                clients={clients}
+                projects={projects}
+                retainers={retainers}
+                backendStatus={backendStatus}
+                onCreateConsultant={handleCreateConsultant}
+                onUpdateConsultant={handleUpdateConsultant}
+                onDeactivateConsultant={handleDeactivateConsultant}
+                onCreateClient={handleCreateClient}
+                onUpdateClient={handleUpdateClient}
+                onCreateProject={handleCreateProject}
+                onUpdateProject={handleUpdateProject}
+                onTimeEntryCreate={handleCreateTimeEntry}
+                onTimeEntryUpdate={handleUpdateTimeEntry}
+                onTimeEntryTransition={handleTransitionTimeEntry}
+                onCreateRetainer={handleCreateRetainer}
+                onUpdateRetainer={handleUpdateRetainer}
+                onActivateRetainer={handleActivateRetainer}
+                onTerminateRetainer={handleTerminateRetainer}
+                onRetry={refetchBackend}
+              />
             </Suspense>
           </AuthProvider>
         </TooltipProvider>

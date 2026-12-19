@@ -3,6 +3,7 @@ import type { Db, Filter } from "mongodb";
 import { ObjectId } from "mongodb";
 import {
   collection,
+  getMongoClient,
   requireMongoDb,
   type InvoiceDocument,
   type InvoiceItem,
@@ -409,23 +410,56 @@ export async function generateInvoiceFromTimeEntries(
   }
 
   // Find Approved, billable entries for this client within date range
-  const filter: Filter<TimeEntryDocument> = {
+  const baseFilter: Filter<TimeEntryDocument> = {
     clientId: clientKey,
     status: "Approved",
     billingClassification: "Billable",
     workDate: { $gte: input.from, $lte: input.to },
     ...orgFilter(actor),
   };
-  if (projectKey) filter.projectId = projectKey;
+  if (projectKey) baseFilter.projectId = projectKey;
 
-  const timeEntries = await collection<TimeEntryDocument>(db, "timeEntries")
-    .find(filter)
+  const existingInvoices = await collection<InvoiceDocument>(db, "invoices")
+    .find({
+      ...orgFilter(actor),
+      clientId: clientKey,
+      status: { $ne: "Cancelled" },
+      "items.timeEntryIds": { $exists: true },
+    })
+    .project<{ items: InvoiceItem[] }>({ items: 1 })
     .toArray();
+  const alreadyBilledIds = new Set<string>();
+  for (const inv of existingInvoices) {
+    for (const item of inv.items ?? []) {
+      for (const tid of item.timeEntryIds ?? []) {
+        alreadyBilledIds.add(tid.toHexString());
+      }
+    }
+  }
+
+  const allApprovedEntries = await collection<TimeEntryDocument>(
+    db,
+    "timeEntries"
+  )
+    .find(baseFilter)
+    .toArray();
+
+  if (allApprovedEntries.length === 0) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `No approved billable time entries found for ${client.name} between ${input.from} and ${input.to}.`,
+    });
+  }
+
+  const timeEntries = allApprovedEntries.filter(
+    entry =>
+      !entry.billedInvoiceId && !alreadyBilledIds.has(entry._id.toHexString())
+  );
 
   if (timeEntries.length === 0) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: `No approved billable time entries found for ${client.name} between ${input.from} and ${input.to}.`,
+      message: `All approved billable time entries for ${client.name} between ${input.from} and ${input.to} have already been invoiced.`,
     });
   }
 
@@ -524,8 +558,95 @@ export async function generateInvoiceFromTimeEntries(
     updatedAt: now,
   };
 
-  await collection<InvoiceDocument>(db, "invoices").insertOne(doc);
+  const entryObjectIds = timeEntries.map(e => e._id);
+  const mongoClient = await getMongoClient();
+  let useTx = false;
+  if (mongoClient) {
+    try {
+      const adminStatus = await mongoClient.db().admin().serverStatus();
+      useTx = Boolean(adminStatus.repl);
+    } catch {
+      useTx = false;
+    }
+  }
+
+  const claimAndInsert = async (session?: import("mongodb").ClientSession) => {
+    const claimResult = await collection<TimeEntryDocument>(
+      db,
+      "timeEntries"
+    ).updateMany(
+      {
+        _id: { $in: entryObjectIds },
+        $or: [
+          { billedInvoiceId: null },
+          { billedInvoiceId: { $exists: false } },
+        ],
+      },
+      { $set: { billedInvoiceId: doc._id } },
+      session ? { session } : undefined
+    );
+    if (claimResult.modifiedCount !== entryObjectIds.length) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message:
+          "One or more selected time entries were already invoiced concurrently.",
+      });
+    }
+    await collection<InvoiceDocument>(db, "invoices").insertOne(
+      doc,
+      session ? { session } : undefined
+    );
+  };
+
+  if (mongoClient && useTx) {
+    const txSession = mongoClient.startSession();
+    try {
+      await txSession.withTransaction(async () => {
+        await claimAndInsert(txSession);
+      });
+    } finally {
+      await txSession.endSession();
+    }
+  } else {
+    try {
+      await claimAndInsert();
+    } catch (err) {
+      await collection<TimeEntryDocument>(db, "timeEntries")
+        .updateMany(
+          { _id: { $in: entryObjectIds }, billedInvoiceId: doc._id },
+          { $unset: { billedInvoiceId: "" } }
+        )
+        .catch(() => undefined);
+      throw err;
+    }
+  }
+
   return toInvoice(doc, client.name, client.clientCode, projectName);
+}
+
+async function releaseBilledTimeEntries(
+  db: Db,
+  invoice: InvoiceDocument
+): Promise<void> {
+  const itemEntryIds = (invoice.items ?? []).flatMap(
+    item => item.timeEntryIds ?? []
+  );
+  if (itemEntryIds.length > 0) {
+    await collection<TimeEntryDocument>(db, "timeEntries").updateMany(
+      {
+        $or: [
+          { billedInvoiceId: invoice._id },
+          { _id: { $in: itemEntryIds }, billedInvoiceId: invoice._id },
+        ],
+      },
+      { $unset: { billedInvoiceId: "" } }
+    );
+    return;
+  }
+  await collection<TimeEntryDocument>(db, "timeEntries").updateMany(
+    { billedInvoiceId: invoice._id },
+    { $unset: { billedInvoiceId: "" } }
+  );
 }
 
 export async function updateInvoiceStatus(
@@ -544,6 +665,13 @@ export async function updateInvoiceStatus(
   if (!doc)
     throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
 
+  if (doc.status === "Cancelled" && newStatus !== "Cancelled") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Cancelled invoices cannot be reopened.",
+    });
+  }
+
   const now = new Date();
   const updates: Record<string, any> = {
     status: newStatus,
@@ -560,6 +688,10 @@ export async function updateInvoiceStatus(
     { _id: key },
     { $set: updates }
   );
+
+  if (newStatus === "Cancelled") {
+    await releaseBilledTimeEntries(db, doc);
+  }
 
   return getInvoice(idValue, actor);
 }
@@ -588,6 +720,7 @@ export async function deleteInvoice(
   }
 
   await collection<InvoiceDocument>(db, "invoices").deleteOne({ _id: key });
+  await releaseBilledTimeEntries(db, doc);
   return { success: true };
 }
 
@@ -599,6 +732,13 @@ export async function invoiceMetrics(actor: User): Promise<{
       totalPaid: number;
       totalOutstanding: number;
       totalOverdue: number;
+      counts: {
+        draft: number;
+        sent: number;
+        paid: number;
+        overdue: number;
+        cancelled: number;
+      };
     }
   >;
   counts: {
@@ -618,11 +758,20 @@ export async function invoiceMetrics(actor: User): Promise<{
 
   const today = new Date().toISOString().split("T")[0];
 
+  const defaultCounts = () => ({
+    draft: 0,
+    sent: 0,
+    paid: 0,
+    overdue: 0,
+    cancelled: 0,
+  });
+
   const defaultCurrencyStats = () => ({
     totalInvoiced: 0,
     totalPaid: 0,
     totalOutstanding: 0,
     totalOverdue: 0,
+    counts: defaultCounts(),
   });
 
   const currencies: Record<
@@ -635,38 +784,39 @@ export async function invoiceMetrics(actor: User): Promise<{
     INR: defaultCurrencyStats(),
   };
 
-  const counts = {
-    draft: 0,
-    sent: 0,
-    paid: 0,
-    overdue: 0,
-    cancelled: 0,
-  };
+  const counts = defaultCounts();
 
   for (const inv of invoices) {
     const curr = inv.currency || "USD";
     if (!currencies[curr]) currencies[curr] = defaultCurrencyStats();
 
-    if (inv.status === "Draft") counts.draft++;
-    else if (inv.status === "Sent") {
+    if (inv.status === "Draft") {
+      counts.draft++;
+      currencies[curr].counts.draft++;
+    } else if (inv.status === "Sent") {
       counts.sent++;
+      currencies[curr].counts.sent++;
       currencies[curr].totalInvoiced += inv.total;
       currencies[curr].totalOutstanding += inv.total;
       if (inv.dueDate < today) {
         currencies[curr].totalOverdue += inv.total;
         counts.overdue++;
+        currencies[curr].counts.overdue++;
       }
     } else if (inv.status === "Paid") {
       counts.paid++;
+      currencies[curr].counts.paid++;
       currencies[curr].totalInvoiced += inv.total;
       currencies[curr].totalPaid += inv.total;
     } else if (inv.status === "Overdue") {
       counts.overdue++;
+      currencies[curr].counts.overdue++;
       currencies[curr].totalInvoiced += inv.total;
       currencies[curr].totalOutstanding += inv.total;
       currencies[curr].totalOverdue += inv.total;
     } else if (inv.status === "Cancelled") {
       counts.cancelled++;
+      currencies[curr].counts.cancelled++;
     }
   }
 

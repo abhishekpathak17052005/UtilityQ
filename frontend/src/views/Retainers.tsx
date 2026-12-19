@@ -67,6 +67,7 @@ export default function Retainers({
   const [formRecord, setFormRecord] = useState<Retainer | undefined>();
   const [detailId, setDetailId] = useState<string | null>(null);
   const [actionMenu, setActionMenu] = useState<string | null>(null);
+  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
   const canManage = can("clients.manage");
@@ -184,6 +185,8 @@ export default function Retainers({
   };
 
   const handleActivate = async (retainer: Retainer) => {
+    if (actionPendingId === retainer.id) return;
+    setActionPendingId(retainer.id);
     try {
       await onActivate(retainer.id);
       void insightsQuery.refetch();
@@ -193,10 +196,13 @@ export default function Retainers({
       showToast(
         error instanceof Error ? error.message : "Failed to activate retainer."
       );
+    } finally {
+      setActionPendingId(null);
     }
   };
 
   const handleTerminate = async (retainer: Retainer) => {
+    if (actionPendingId === retainer.id) return;
     if (
       !window.confirm(
         `Are you sure you want to terminate "${retainer.name}"? This action cannot be undone.`
@@ -204,6 +210,7 @@ export default function Retainers({
     ) {
       return;
     }
+    setActionPendingId(retainer.id);
     try {
       await onTerminate(retainer.id);
       void insightsQuery.refetch();
@@ -213,6 +220,8 @@ export default function Retainers({
       showToast(
         error instanceof Error ? error.message : "Failed to terminate retainer."
       );
+    } finally {
+      setActionPendingId(null);
     }
   };
 
@@ -283,7 +292,7 @@ export default function Retainers({
           <PanelHeader
             eyebrow="Contract intelligence"
             title="Retainer alerts"
-            detail="Threshold, exceeded, and expiry alerts from the backend"
+            detail="Threshold, exceeded, and expiry alerts for active contracts"
           />
           {insightsQuery.isLoading && (
             <p role="status" className="retainer-alert-message">
@@ -321,8 +330,8 @@ export default function Retainers({
                     {alert.severity === "critical" ? "!" : "•"}
                   </span>
                   <div className="retainer-alert-copy">
-                    <strong>{alert.retainerName}</strong>
-                    <span>{alert.type}</span>
+                    <strong>{alert.retainerName}</strong>{" "}
+                    <span>· {alert.type}</span>
                     <p>{alert.message}</p>
                   </div>
                   <button
@@ -425,7 +434,11 @@ export default function Retainers({
                         : `${formatNumber(retainer.contractedHours)}h`
                       : retainer.contractedAmount == null
                         ? "—"
-                        : `${retainer.currency} ${formatCurrency(retainer.contractedAmount, false, retainer.currency)}`;
+                        : formatCurrency(
+                            retainer.contractedAmount,
+                            false,
+                            retainer.currency
+                          );
 
                   const consumed = !usage
                     ? "—"
@@ -433,7 +446,11 @@ export default function Retainers({
                       ? `${formatNumber(usage.approvedHours)}h`
                       : usage.approvedAmount == null
                         ? "—"
-                        : `${retainer.currency} ${formatCurrency(usage.approvedAmount, false, retainer.currency)}`;
+                        : formatCurrency(
+                            usage.approvedAmount,
+                            false,
+                            retainer.currency
+                          );
 
                   const remaining =
                     retainer.type === "HOURS"
@@ -441,7 +458,11 @@ export default function Retainers({
                         ? `${formatNumber(usage.remainingHours)}h`
                         : "—"
                       : usage?.remainingAmount != null
-                        ? `${retainer.currency} ${formatCurrency(usage.remainingAmount, false, retainer.currency)}`
+                        ? formatCurrency(
+                            usage.remainingAmount,
+                            false,
+                            retainer.currency
+                          )
                         : "—";
 
                   const utilization = usage?.utilizationPercent;
@@ -572,19 +593,25 @@ export default function Retainers({
                               </button>
                               {retainer.status === "DRAFT" && (
                                 <button
+                                  disabled={actionPendingId === retainer.id}
                                   onClick={() => handleActivate(retainer)}
                                 >
                                   <CheckCircle2 size={14} />
-                                  Activate
+                                  {actionPendingId === retainer.id
+                                    ? "Activating…"
+                                    : "Activate"}
                                 </button>
                               )}
                               {retainer.status !== "TERMINATED" && (
                                 <button
+                                  disabled={actionPendingId === retainer.id}
                                   onClick={() => handleTerminate(retainer)}
                                   style={{ color: "#C53030" }}
                                 >
                                   <XCircle size={14} />
-                                  Terminate
+                                  {actionPendingId === retainer.id
+                                    ? "Terminating…"
+                                    : "Terminate"}
                                 </button>
                               )}
                             </div>

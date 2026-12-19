@@ -778,11 +778,11 @@ function MyWorkspace({
     attendanceQuery.isLoading;
   return (
     <AppShell period={period} onPeriodChange={onPeriodChange}>
-      <main className="dashboard-page my-workspace">
+      <section className="dashboard-page my-workspace">
         <PageHeader
           eyebrow="My workspace"
           title={`Good ${today.getHours() < 12 ? "morning" : today.getHours() < 18 ? "afternoon" : "evening"}, ${userName.split(" ")[0]}`}
-          description={`Your attendance and billable hours for ${periodLabel(period).toLowerCase()}.`}
+          description={`Your attendance sessions and shift hours for ${periodLabel(period).toLowerCase()}.`}
           actions={
             <div
               style={{
@@ -836,7 +836,7 @@ function MyWorkspace({
               aria-label={`${periodLabel(period)} summary`}
             >
               <KpiCard
-                label="Billable hours"
+                label="Attendance hours"
                 value={`${formatNumber(billable)} hrs`}
                 detail={periodComparison}
                 icon={<Timer size={17} />}
@@ -977,7 +977,7 @@ function MyWorkspace({
                         </span>
                       )}
                       {!isSignedIn && (
-                        <span>Sign in to start tracking billable time.</span>
+                        <span>Sign in to start tracking attendance hours.</span>
                       )}
                     </div>
                     {completedSessions.length ? (
@@ -1020,12 +1020,12 @@ function MyWorkspace({
               </article>
             </section>
             <p className="workspace-tracking-note">
-              All time between sign-in and sign-out is counted as billable and
-              updated from attendance records.
+              Attendance hours track your sign-in and sign-out sessions. Project
+              billable hours are recorded separately in Timesheets.
             </p>
           </>
         )}
-      </main>
+      </section>
     </AppShell>
   );
 }
@@ -1101,7 +1101,9 @@ function RevenueKpi({ amounts }: { amounts: Partial<Record<string, number>> }) {
               </span>
             ))
           : "No revenue entries for this period"}
-        <small>Not collected revenue or profit</small>
+        <small>
+          Estimated from billable time; see Invoices for billed revenue
+        </small>
       </div>
     </KpiCard>
   );

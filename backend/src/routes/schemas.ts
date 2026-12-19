@@ -44,6 +44,15 @@ export const expenseStatus = z.enum([
   "Approved",
   "Rejected",
 ]);
+function isSafeHttpUrl(raw: string): boolean {
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export const expenseInput = z.object({
   consultantId: z.string().optional(),
   clientId: z.string().min(1),
@@ -55,7 +64,13 @@ export const expenseInput = z.object({
   currency,
   isBillable: z.boolean().default(true),
   isReimbursable: z.boolean().default(true),
-  receiptUrl: z.string().url().optional().nullable(),
+  receiptUrl: z
+    .string()
+    .trim()
+    .url()
+    .refine(isSafeHttpUrl, "Receipt URL must use http:// or https://.")
+    .optional()
+    .nullable(),
 });
 
 export const consultantInput = z.object({
@@ -79,24 +94,32 @@ export const clientInput = z.object({
   defaultCurrency: currency,
 });
 
-export const projectInput = z.object({
-  clientId: z.string().min(1),
-  name: z.string().trim().min(1).max(200),
-  status: projectStatus,
-  billingCurrency: currency,
-  budgetCapHours: z.number().min(0).max(100000).nullable().optional(),
-  budgetCapAmount: z.number().min(0).max(1000000000).nullable().optional(),
-  startDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
-  endDate: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/)
-    .nullable()
-    .optional(),
-});
+export const projectInput = z
+  .object({
+    clientId: z.string().min(1),
+    name: z.string().trim().min(1).max(200),
+    status: projectStatus,
+    billingCurrency: currency,
+    budgetCapHours: z.number().min(0).max(100000).nullable().optional(),
+    budgetCapAmount: z.number().min(0).max(1000000000).nullable().optional(),
+    startDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
+    endDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
+  })
+  .refine(
+    ({ startDate, endDate }) => !startDate || !endDate || endDate >= startDate,
+    {
+      message: "Project end date must not be before start date.",
+      path: ["endDate"],
+    }
+  );
 
 export const timeEntryInput = z.object({
   consultantId: z.string().min(1),

@@ -48,7 +48,7 @@ export default function AdminDashboard({
       onPeriodChange={onPeriodChange}
       showPeriod={false}
     >
-      <main className="dashboard-page admin-dashboard">
+      <section className="dashboard-page admin-dashboard">
         <PageHeader
           eyebrow={data?.organization.name ?? "Organization"}
           title="Admin dashboard"
@@ -89,7 +89,7 @@ export default function AdminDashboard({
               <KpiCard
                 label="Active consultants"
                 value={formatNumber(data.activeConsultants)}
-                detail={`${formatNumber(data.activeUsers)} active user accounts`}
+                detail={`${formatNumber(data.activeUsers)} active user ${data.activeUsers === 1 ? "account" : "accounts"}`}
                 icon={<UsersRound size={18} />}
                 accent="navy"
               />
@@ -226,7 +226,7 @@ export default function AdminDashboard({
             </Link>
           </nav>
         </section>
-      </main>
+      </section>
     </AppShell>
   );
 }

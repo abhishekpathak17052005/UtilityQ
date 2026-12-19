@@ -197,6 +197,14 @@ export default function Invoices({
     totalPaid: 0,
     totalOutstanding: 0,
     totalOverdue: 0,
+    counts: { draft: 0, sent: 0, paid: 0, overdue: 0, cancelled: 0 },
+  };
+  const currentCurrencyCounts = currentCurrencyMetrics.counts ?? {
+    draft: 0,
+    sent: 0,
+    paid: 0,
+    overdue: 0,
+    cancelled: 0,
   };
 
   const filteredInvoices = useMemo(() => {
@@ -386,7 +394,7 @@ export default function Invoices({
                 )}
               </strong>
               <small style={{ color: "#64748B", fontSize: "11px" }}>
-                {metrics?.counts.paid ?? 0} paid · {metrics?.counts.sent ?? 0}{" "}
+                {currentCurrencyCounts.paid} paid · {currentCurrencyCounts.sent}{" "}
                 open
               </small>
             </div>
@@ -406,7 +414,10 @@ export default function Invoices({
               <small
                 style={{ color: "#10B981", fontSize: "11px", fontWeight: 700 }}
               >
-                {metrics?.counts.paid ?? 0} invoices settled
+                {currentCurrencyCounts.paid}{" "}
+                {currentCurrencyCounts.paid === 1
+                  ? "invoice settled"
+                  : "invoices settled"}
               </small>
             </div>
 
@@ -442,7 +453,7 @@ export default function Invoices({
               <small
                 style={{ color: "#E11D48", fontSize: "11px", fontWeight: 700 }}
               >
-                {metrics?.counts.overdue ?? 0} past payment deadline
+                {currentCurrencyCounts.overdue} past payment deadline
               </small>
             </div>
           </div>
@@ -1170,6 +1181,7 @@ export default function Invoices({
                 </div>
                 <button
                   type="button"
+                  aria-label="Close generate invoice dialog"
                   onClick={() => setShowGenerateModal(false)}
                   style={{
                     background: "transparent",
@@ -1202,12 +1214,19 @@ export default function Invoices({
                 }}
               >
                 <div className="form-field" style={{ marginBottom: "12px" }}>
-                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                  <label
+                    htmlFor="gen-invoice-client"
+                    style={{ fontSize: "12px", fontWeight: 700 }}
+                  >
                     Client *
                   </label>
                   <select
+                    id="gen-invoice-client"
                     value={genClientId}
-                    onChange={e => setGenClientId(e.target.value)}
+                    onChange={e => {
+                      setGenClientId(e.target.value);
+                      setGenProjectId("");
+                    }}
                     required
                     style={{
                       width: "100%",
@@ -1226,12 +1245,17 @@ export default function Invoices({
                 </div>
 
                 <div className="form-field" style={{ marginBottom: "12px" }}>
-                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                  <label
+                    htmlFor="gen-invoice-project"
+                    style={{ fontSize: "12px", fontWeight: 700 }}
+                  >
                     Project (Optional)
                   </label>
                   <select
+                    id="gen-invoice-project"
                     value={genProjectId}
                     onChange={e => setGenProjectId(e.target.value)}
+                    disabled={!genClientId}
                     style={{
                       width: "100%",
                       padding: "9px 12px",
@@ -1239,14 +1263,19 @@ export default function Invoices({
                       border: "1px solid #CBD5E1",
                     }}
                   >
-                    <option value="">All projects for this client</option>
-                    {projects
-                      .filter(p => !genClientId || p.clientId === genClientId)
-                      .map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.name}
-                        </option>
-                      ))}
+                    <option value="">
+                      {genClientId
+                        ? "All projects for this client"
+                        : "Select a client first"}
+                    </option>
+                    {(genClientId
+                      ? projects.filter(p => p.clientId === genClientId)
+                      : []
+                    ).map(p => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
                   </select>
                 </div>
 

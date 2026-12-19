@@ -67,7 +67,7 @@ function toUser(record: MongoUser): User {
     openId: record.openId,
     employeeId:
       record.employeeId ??
-      `NX-${record._id.toHexString().slice(-12).toUpperCase()}`,
+      `UQ-${record._id.toHexString().slice(-12).toUpperCase()}`,
     name: record.name,
     email: record.email,
     loginMethod: record.loginMethod,
@@ -144,7 +144,7 @@ export async function upsertUser(user: InsertUser): Promise<void> {
   if (!db) throw new Error("MongoDB is not available");
   const now = new Date();
   const userId = new ObjectId();
-  const employeeId = `NX-${userId.toHexString().slice(-12).toUpperCase()}`;
+  const employeeId = `UQ-${userId.toHexString().slice(-12).toUpperCase()}`;
   const isOwner = Boolean(ENV.ownerOpenId && user.openId === ENV.ownerOpenId);
   const role = user.role ?? (isOwner ? "admin" : "user");
   const consultantId =
@@ -271,7 +271,7 @@ export async function createPasswordUser(params: {
   const now = new Date();
   const userId = new ObjectId();
   const openId = `local_${userId.toHexString()}`;
-  const employeeId = `NX-${userId.toHexString().slice(-12).toUpperCase()}`;
+  const employeeId = `UQ-${userId.toHexString().slice(-12).toUpperCase()}`;
 
   const assignedOrgId = params.organizationId
     ? objectId(params.organizationId)
@@ -1158,6 +1158,12 @@ export async function markAllNotificationsAsRead(
     { $set: { read: true, readAt: new Date() } }
   );
   return result.modifiedCount;
+}
+
+export async function clearUserPresence(userId: string): Promise<void> {
+  const db = await getMongoDb();
+  if (!db) return;
+  await db.collection("userPresence").deleteMany({ userId: objectId(userId) });
 }
 
 export async function promoteOrCreateSuperadmin(params: {

@@ -229,9 +229,9 @@ export default function Consultants({
       <div className="dashboard-page consultants-page">
         <div className="dev-banner">
           <span className="dev-banner-dot" />
-          Authenticated backend records
+          Live directory records
           <span className="dev-banner-separator">·</span>
-          <span>Changes persist through the application database</span>
+          <span>Changes sync immediately across your workspace</span>
         </div>
         <div className="page-heading-row">
           <div>
@@ -405,16 +405,8 @@ export default function Consultants({
                 {pageRows.map(record => (
                   <tr
                     key={record.id}
-                    role="button"
-                    aria-label={`Open ${record.name}`}
-                    tabIndex={0}
                     onClick={() => setSelected(record)}
-                    onKeyDown={event => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        setSelected(record);
-                      }
-                    }}
+                    style={{ cursor: "pointer" }}
                   >
                     <td>
                       <div className="consultant-cell">
@@ -502,8 +494,16 @@ export default function Consultants({
           </div>
           {pageRows.length === 0 && (
             <EmptyState
-              title="No consultants match these filters"
-              description="Try clearing a filter or searching by another field."
+              title={
+                directoryRecords.length === 0
+                  ? "No consultants added yet"
+                  : "No consultants match these filters"
+              }
+              description={
+                directoryRecords.length === 0
+                  ? "Add your first consultant to track capacity, billing rates, and utilization."
+                  : "Try clearing a filter or searching by another field."
+              }
             />
           )}
           <div className="table-footer">

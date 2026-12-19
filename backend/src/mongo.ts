@@ -185,6 +185,7 @@ export interface TimeEntryDocument {
   reviewedAt: Date | null;
   reviewedBy: ObjectId | null;
   rejectionReason: string | null;
+  billedInvoiceId?: ObjectId | null;
 }
 export interface ApprovalHistoryDocument {
   _id: ObjectId;
@@ -455,7 +456,15 @@ async function ensureIndexes(db: Db) {
         { key: { consultantId: 1, clientId: 1, projectId: 1, workDate: 1 } },
         { key: { organizationId: 1 } },
         { key: { organizationId: 1, workDate: -1, _id: -1 } },
-        { key: { clientId: 1, organizationId: 1, status: 1, billingClassification: 1, workDate: 1 } },
+        {
+          key: {
+            clientId: 1,
+            organizationId: 1,
+            status: 1,
+            billingClassification: 1,
+            workDate: 1,
+          },
+        },
       ]),
     db
       .collection<ApprovalHistoryDocument>("timeEntryApprovalHistory")
