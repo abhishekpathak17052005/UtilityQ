@@ -12,9 +12,14 @@ const nextConfig: NextConfig = {
     externalDir: true,
   },
   async rewrites() {
-    // Use runtime environment variable for rewrites
-    const backendUrl = process.env.BACKEND_URL || process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:5000";
-    
+    // Use environment variable for API proxying (evaluated at build time by Next.js)
+    const rawBackendUrl =
+      process.env.BACKEND_URL ||
+      process.env.NEXT_PUBLIC_BACKEND_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      "http://localhost:5000";
+    const backendUrl = rawBackendUrl.replace(/\/+$/, "");
+
     return [
       {
         source: "/api/:path*",
