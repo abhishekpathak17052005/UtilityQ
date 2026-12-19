@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/contexts/AuthContext";
+import { savePendingOrgSetupDraft } from "@/lib/pendingOrgSetup";
 import { toast } from "sonner";
 import {
   Building2,
@@ -82,19 +83,28 @@ export function OnboardingPage() {
     },
   });
 
-  // Create Organization Mutation
-  const createOrgMutation = trpc.organizations.create.useMutation({
-    onSuccess: async org => {
-      toast.success(
-        `Organization "${org.name}" established! You are now the Organization Admin.`
-      );
-      if (refresh) await refresh();
-      setLocation("/");
-    },
-    onError: err => {
-      toast.error(err.message || "Failed to create organization.");
-    },
-  });
+  // Validate Organization Draft (no DB writes until Razorpay payment succeeds)
+  const validateOrgDraftMutation = trpc.organizations.validateDraft.useMutation(
+    {
+      onSuccess: () => {
+        savePendingOrgSetupDraft({
+          mode: "existingUser",
+          organizationName: createName.trim(),
+          organizationSlug: createSlug.trim(),
+          description: createDesc.trim() || undefined,
+          adminName: user?.name ?? "",
+          adminEmail: user?.email ?? "",
+        });
+        toast.info(
+          `Complete Razorpay payment on Pricing to create "${createName.trim()}".`
+        );
+        setLocation("/pricing?setup=org");
+      },
+      onError: err => {
+        toast.error(err.message || "Failed to validate organization details.");
+      },
+    }
+  );
 
   const handleJoinSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,7 +128,7 @@ export function OnboardingPage() {
       toast.error("Organization identifier (slug) is required.");
       return;
     }
-    createOrgMutation.mutate({
+    validateOrgDraftMutation.mutate({
       name: createName.trim(),
       slug: createSlug.trim(),
       description: createDesc.trim() || undefined,
@@ -823,7 +833,7 @@ export function OnboardingPage() {
 
                 <button
                   type="submit"
-                  disabled={createOrgMutation.isPending}
+                  disabled={validateOrgDraftMutation.isPending}
                   className="btn-auth-submit"
                   style={{
                     width: "100%",
@@ -835,15 +845,15 @@ export function OnboardingPage() {
                     padding: "13px",
                   }}
                 >
-                  {createOrgMutation.isPending ? (
+                  {validateOrgDraftMutation.isPending ? (
                     <>
                       <Loader2 size={16} className="spin" />
-                      <span>Establishing Organization...</span>
+                      <span>Checking Availability...</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck size={16} />
-                      <span>Create Organization & Become Admin</span>
+                      <span>Continue to Plan &amp; Payment</span>
                     </>
                   )}
                 </button>

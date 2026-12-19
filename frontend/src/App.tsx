@@ -45,6 +45,7 @@ const Invoices = lazy(() => import("./views/Invoices"));
 const Expenses = lazy(() => import("./views/Expenses"));
 const Reports = lazy(() => import("./views/Reports"));
 const Settings = lazy(() => import("./views/Settings"));
+const Pricing = lazy(() => import("./views/Pricing"));
 const Superadmin = lazy(() => import("./views/Superadmin"));
 const LandingPage = lazy(() => import("./views/LandingPage"));
 const OnboardingPage = lazy(() =>
@@ -159,6 +160,16 @@ function CanonicalRouteRedirect({ to }: { to: string }) {
   return null;
 }
 
+function SubscriptionActivationRedirect() {
+  const [location, setLocation] = useLocation();
+  useLayoutEffect(() => {
+    if (location !== "/pricing") {
+      setLocation("/pricing", { replace: true });
+    }
+  }, [location, setLocation]);
+  return <LoadingScreen message="Redirecting to workspace activation" />;
+}
+
 function ProtectedView({
   permission,
   disallowRoles,
@@ -169,6 +180,20 @@ function ProtectedView({
   children: React.ReactNode;
 }) {
   const { user, loading, can, isActive } = useAuth();
+  const shouldCheckSubscription = Boolean(
+    isActive &&
+      user?.organizationId &&
+      user.role !== "superadmin" &&
+      permission !== "platform.manage"
+  );
+  const subscriptionQuery = trpc.billing.currentSubscription.useQuery(
+    undefined,
+    {
+      enabled: shouldCheckSubscription,
+      retry: false,
+      staleTime: 30_000,
+    }
+  );
 
   if (loading) {
     return (
@@ -312,6 +337,18 @@ function ProtectedView({
   }
 
   if (
+    shouldCheckSubscription &&
+    subscriptionQuery.isLoading &&
+    !subscriptionQuery.data
+  ) {
+    return <LoadingScreen message="Verifying organization subscription" />;
+  }
+
+  if (shouldCheckSubscription && subscriptionQuery.data?.isPendingActivation) {
+    return <SubscriptionActivationRedirect />;
+  }
+
+  if (
     (permission && !can(permission)) ||
     (disallowRoles && disallowRoles.includes(user.role))
   ) {
@@ -428,6 +465,9 @@ function Router({
     <Switch>
       <Route path="/landing">{() => <LandingPage />}</Route>
       <Route path="/welcome">{() => <LandingPage />}</Route>
+      <Route path="/pricing">
+        {() => <Pricing period={period} onPeriodChange={onPeriodChange} />}
+      </Route>
       <Route path="/onboarding">{() => <OnboardingPage />}</Route>
       <Route path="/pending">{() => <PendingApprovalView />}</Route>
       <Route path="/services/:slug?">
@@ -712,6 +752,20 @@ function App() {
       (!authQuery.data.membershipStatus ||
         authQuery.data.membershipStatus === "active")
   );
+  const workspaceSubQuery = trpc.billing.currentSubscription.useQuery(
+    undefined,
+    {
+      enabled: Boolean(isActiveMember && authQuery.data?.organizationId),
+      retry: false,
+      staleTime: 30_000,
+    }
+  );
+  const workspaceSubscriptionReady =
+    !authQuery.data?.organizationId ||
+    authQuery.data.role === "superadmin" ||
+    Boolean(
+      workspaceSubQuery.data && !workspaceSubQuery.data.isPendingActivation
+    );
   const isConsultant = role === "consultant";
   const route = location.replace(/\/+$/, "") || "/";
   const usesOverview =
@@ -719,17 +773,29 @@ function App() {
     (route === "/" && role !== "admin" && role !== "superadmin");
   const usesDirectory = directoryRoutes.has(route);
   const usesWorkOptions =
-    isActiveMember && isConsultant && route === "/expenses";
+    isActiveMember &&
+    workspaceSubscriptionReady &&
+    isConsultant &&
+    route === "/expenses";
   const canViewFinancials =
-    isActiveMember && roleHasPermission(role, "metrics.financial");
+    isActiveMember &&
+    workspaceSubscriptionReady &&
+    roleHasPermission(role, "metrics.financial");
   const canReadConsultants =
     isActiveMember &&
+    workspaceSubscriptionReady &&
     (usesOverview || consultantRoutes.has(route)) &&
     roleHasPermission(role, "consultants.read");
   const canReadClients =
-    isActiveMember && usesDirectory && roleHasPermission(role, "clients.read");
+    isActiveMember &&
+    workspaceSubscriptionReady &&
+    usesDirectory &&
+    roleHasPermission(role, "clients.read");
   const canReadProjects =
-    isActiveMember && usesDirectory && roleHasPermission(role, "projects.read");
+    isActiveMember &&
+    workspaceSubscriptionReady &&
+    usesDirectory &&
+    roleHasPermission(role, "projects.read");
   const canReadRetainers = canReadClients && route === "/retainers";
 
   const consultantQuery = trpc.consultants.list.useQuery(undefined, {

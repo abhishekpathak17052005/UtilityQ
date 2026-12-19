@@ -1,5 +1,6 @@
 "use client";
 
+import "@/lib/patchWouterHistory";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { httpBatchLink, TRPCClientError } from "@trpc/client";
 import superjson from "superjson";

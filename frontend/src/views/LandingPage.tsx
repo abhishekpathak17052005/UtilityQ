@@ -3,6 +3,7 @@ import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { PRODUCT_NAME } from "@/lib/brand";
+import { savePendingOrgSetupDraft } from "@/lib/pendingOrgSetup";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   ShieldCheck,
@@ -203,21 +204,26 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     },
   });
 
-  const registerOrgMutation = trpc.auth.registerOrganization.useMutation({
-    onSuccess: async () => {
-      try {
-        await signInAttendanceMutation.mutateAsync();
-      } catch {}
-      setErrorMessage(null);
-      setAuthMode("none");
-      if (refresh) await refresh();
-      if (onSignInSuccess) onSignInSuccess();
-      setLocation("/");
-    },
-    onError: error => {
-      setErrorMessage(error.message || "Failed to register organization.");
-    },
-  });
+  const validateOrgDraftMutation =
+    trpc.auth.validateOrganizationDraft.useMutation({
+      onSuccess: () => {
+        savePendingOrgSetupDraft({
+          mode: "newUser",
+          organizationName: orgName.trim(),
+          organizationSlug: orgSlug.trim(),
+          description: orgDesc.trim() || undefined,
+          adminName: adminName.trim(),
+          adminEmail: email.trim(),
+          password,
+        });
+        setErrorMessage(null);
+        setAuthMode("none");
+        setLocation("/pricing?setup=org");
+      },
+      onError: error => {
+        setErrorMessage(error.message || "Failed to validate organization.");
+      },
+    });
 
   const employeeSignupMutation = trpc.auth.signup.useMutation({
     onSuccess: async () => {
@@ -306,7 +312,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
       );
       return;
     }
-    registerOrgMutation.mutate({
+    validateOrgDraftMutation.mutate({
       organizationName: orgName.trim(),
       organizationSlug: orgSlug.trim(),
       description: orgDesc.trim() || undefined,
@@ -348,6 +354,18 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           </div>
 
           <nav className="landing-nav-actions">
+            <Link
+              href="/pricing"
+              className="btn-ghost-cyan"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+                textDecoration: "none",
+              }}
+            >
+              <span>Pricing</span>
+            </Link>
             {user ? (
               <Link href="/" className="btn-primary-glow">
                 Go to Dashboard
@@ -1330,6 +1348,9 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                   <Link href="/resources/success-stories">Success Stories</Link>
                 </li>
                 <li>
+                  <Link href="/pricing">Pricing & INR Plans</Link>
+                </li>
+                <li>
                   <Link href="/resources/security-privacy">
                     Security & Privacy Policy
                   </Link>
@@ -1797,7 +1818,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     }}
                     placeholder="e.g. Acme Advisory Corp"
                     required
-                    disabled={registerOrgMutation.isPending}
+                    disabled={validateOrgDraftMutation.isPending}
                   />
                 </div>
 
@@ -1813,7 +1834,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     }
                     placeholder="acme-advisory-corp"
                     required
-                    disabled={registerOrgMutation.isPending}
+                    disabled={validateOrgDraftMutation.isPending}
                   />
                 </div>
 
@@ -1825,7 +1846,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     onChange={e => setAdminName(e.target.value)}
                     placeholder="Alice Administrator"
                     required
-                    disabled={registerOrgMutation.isPending}
+                    disabled={validateOrgDraftMutation.isPending}
                   />
                 </div>
 
@@ -1837,7 +1858,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     onChange={e => setEmail(e.target.value)}
                     placeholder="alice@acme.com"
                     required
-                    disabled={registerOrgMutation.isPending}
+                    disabled={validateOrgDraftMutation.isPending}
                   />
                 </div>
 
@@ -1850,24 +1871,24 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     placeholder="••••••••••••"
                     required
                     minLength={8}
-                    disabled={registerOrgMutation.isPending}
+                    disabled={validateOrgDraftMutation.isPending}
                   />
                 </div>
 
                 <button
                   type="submit"
                   className="btn-auth-submit"
-                  disabled={registerOrgMutation.isPending}
+                  disabled={validateOrgDraftMutation.isPending}
                 >
-                  {registerOrgMutation.isPending ? (
+                  {validateOrgDraftMutation.isPending ? (
                     <>
                       <Loader2 size={16} className="spin" />
-                      Creating Organization...
+                      Validating Details...
                     </>
                   ) : (
                     <>
                       <Building2 size={16} />
-                      Establish Organization & Sign In
+                      Continue to Plan &amp; Payment
                     </>
                   )}
                 </button>

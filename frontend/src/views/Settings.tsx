@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearch } from "wouter";
+import { Link, useSearch } from "wouter";
 import {
   Shield,
   Sliders,
@@ -9,6 +9,7 @@ import {
   Check,
   CheckCircle2,
   Building2,
+  CreditCard,
   UserPlus,
   X,
   Clock,
@@ -67,6 +68,10 @@ export default function Settings({
   const orgQuery = trpc.organizations.current.useQuery(undefined, {
     enabled: !!user?.organizationId,
   });
+  const subscriptionQuery = trpc.billing.currentSubscription.useQuery(
+    undefined,
+    { enabled: !!user?.organizationId }
+  );
   const requestsQuery = trpc.joinRequests.list.useQuery(undefined, {
     enabled: isAdmin,
     refetchInterval: 8000,
@@ -133,8 +138,12 @@ export default function Settings({
   const [newUserRole, setNewUserRole] =
     useState<AssignableOrgRole>("consultant");
   const [newUserConsultantId, setNewUserConsultantId] = useState<string>("");
-  const linkedConsultantIds = new Set(usersQuery.data?.map(user => user.consultantId));
-  const availableConsultants = consultants.filter(consultant => !linkedConsultantIds.has(consultant.id));
+  const linkedConsultantIds = new Set(
+    usersQuery.data?.map(user => user.consultantId)
+  );
+  const availableConsultants = consultants.filter(
+    consultant => !linkedConsultantIds.has(consultant.id)
+  );
 
   const permissions = permissionsForRole(user?.role);
 
@@ -449,7 +458,11 @@ export default function Settings({
           </article>
 
           {/* Organization Info */}
-          <article id="organization-profile" tabIndex={-1} className="panel settings-card admin-section-target">
+          <article
+            id="organization-profile"
+            tabIndex={-1}
+            className="panel settings-card admin-section-target"
+          >
             <div
               style={{
                 display: "flex",
@@ -633,6 +646,75 @@ export default function Settings({
                     </p>
                   </div>
                 )}
+                {subscriptionQuery.data && (
+                  <div
+                    style={{
+                      marginTop: "4px",
+                      padding: "12px",
+                      background: subscriptionQuery.data.isExpired
+                        ? "#FEF2F2"
+                        : "#F0FDF4",
+                      borderRadius: "8px",
+                      border: subscriptionQuery.data.isExpired
+                        ? "1px solid #FECACA"
+                        : "1px solid #A7F3D0",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <span
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          fontSize: "12.5px",
+                          fontWeight: 700,
+                          color: subscriptionQuery.data.isExpired
+                            ? "#B91C1C"
+                            : "#047857",
+                        }}
+                      >
+                        <CreditCard size={14} />
+                        {subscriptionQuery.data.planName} Plan ·{" "}
+                        {subscriptionQuery.data.status === "trialing"
+                          ? `Trial (${subscriptionQuery.data.trialDaysRemaining ?? 0}d left)`
+                          : subscriptionQuery.data.status === "active"
+                            ? "Active"
+                            : "Expired"}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "#0F172A",
+                        }}
+                      >
+                        {subscriptionQuery.data.seatsUsed} /{" "}
+                        {subscriptionQuery.data.userLimit} active seats
+                      </span>
+                    </div>
+                    <div style={{ marginTop: "8px" }}>
+                      <Link
+                        href="/pricing"
+                        style={{
+                          fontSize: "12px",
+                          fontWeight: 700,
+                          color: "#047857",
+                          textDecoration: "underline",
+                        }}
+                      >
+                        Manage INR Plan & Billing →
+                      </Link>
+                    </div>
+                  </div>
+                )}
                 {isAdmin && (
                   <div
                     style={{
@@ -779,8 +861,14 @@ export default function Settings({
 
               {/* Tab Content */}
               <div style={{ overflowX: "auto", padding: "16px 20px" }}>
-                {requestsQuery.isLoading ? <BackendState loading /> : requestsQuery.isError ? (
-                  <BackendState title="Join requests unavailable" error={requestsQuery.error} onRetry={() => void requestsQuery.refetch()} />
+                {requestsQuery.isLoading ? (
+                  <BackendState loading />
+                ) : requestsQuery.isError ? (
+                  <BackendState
+                    title="Join requests unavailable"
+                    error={requestsQuery.error}
+                    onRetry={() => void requestsQuery.refetch()}
+                  />
                 ) : requestsTab === "pending" ? (
                   <table
                     className="data-table"
@@ -1211,7 +1299,11 @@ export default function Settings({
 
         {/* Administrative User Role Management (Admin-only) */}
         {isAdmin && (
-          <article id="user-accounts" tabIndex={-1} className="panel settings-user-admin-panel admin-section-target">
+          <article
+            id="user-accounts"
+            tabIndex={-1}
+            className="panel settings-user-admin-panel admin-section-target"
+          >
             <PanelHeader
               eyebrow="Administrative Control"
               title="User & Role Management"
@@ -1496,117 +1588,106 @@ export default function Settings({
               </div>
             )}
 
-            {usersQuery.isLoading ? <BackendState loading /> : usersQuery.isError ? (
-              <BackendState title="User accounts unavailable" error={usersQuery.error} onRetry={() => void usersQuery.refetch()} />
-            ) : <div className="table-scroll user-management-table-scroll">
-              <table className="user-management-table">
-                <thead>
-                  <tr>
-                    <th>User</th>
-                    <th>Email</th>
-                    <th>Current Role</th>
-                    <th>Status</th>
-                    <th>Linked Consultant</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(usersQuery.data ?? []).map(u => {
-                    const isSelf = u.id === user?.id;
-                    const isEditing = actionUserId === u.id;
-                    const userStatus = u.status ?? "active";
+            {usersQuery.isLoading ? (
+              <BackendState loading />
+            ) : usersQuery.isError ? (
+              <BackendState
+                title="User accounts unavailable"
+                error={usersQuery.error}
+                onRetry={() => void usersQuery.refetch()}
+              />
+            ) : (
+              <div className="table-scroll user-management-table-scroll">
+                <table className="user-management-table">
+                  <thead>
+                    <tr>
+                      <th>User</th>
+                      <th>Email</th>
+                      <th>Current Role</th>
+                      <th>Status</th>
+                      <th>Linked Consultant</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(usersQuery.data ?? []).map(u => {
+                      const isSelf = u.id === user?.id;
+                      const isEditing = actionUserId === u.id;
+                      const userStatus = u.status ?? "active";
 
-                    return (
-                      <tr key={u.id}>
-                        <td data-label="User">
-                          <strong>{u.name || "Anonymous User"}</strong>
-                          <div style={{ fontSize: "11px", color: "#718096" }}>
-                            {u.employeeId}
-                          </div>
-                        </td>
-                        <td data-label="Email">{u.email || "—"}</td>
-                        <td data-label="Current role">
-                          <span
-                            className="badge"
-                            style={{ textTransform: "uppercase" }}
-                          >
-                            {u.role}
-                          </span>
-                          {isSelf && (
+                      return (
+                        <tr key={u.id}>
+                          <td data-label="User">
+                            <strong>{u.name || "Anonymous User"}</strong>
+                            <div style={{ fontSize: "11px", color: "#718096" }}>
+                              {u.employeeId}
+                            </div>
+                          </td>
+                          <td data-label="Email">{u.email || "—"}</td>
+                          <td data-label="Current role">
                             <span
-                              style={{
-                                marginLeft: 6,
-                                fontSize: "11px",
-                                color: "#718096",
-                              }}
+                              className="badge"
+                              style={{ textTransform: "uppercase" }}
                             >
-                              (You)
+                              {u.role}
                             </span>
-                          )}
-                        </td>
-                        <td data-label="Status">
-                          <span
-                            style={{
-                              display: "inline-flex",
-                              padding: "2px 8px",
-                              borderRadius: "4px",
-                              fontSize: "11px",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              background:
-                                userStatus === "active" ? "#DEF7EC" : "#FDE8E8",
-                              color:
-                                userStatus === "active" ? "#03543F" : "#9B1C1C",
-                            }}
-                          >
-                            {userStatus}
-                          </span>
-                        </td>
-                        <td data-label="Linked consultant">
-                          {u.consultantId ? (
-                            (consultants.find(c => c.id === u.consultantId)
-                              ?.name ?? u.consultantId)
-                          ) : (
-                            <span style={{ color: "#A0AEC0" }}>None</span>
-                          )}
-                        </td>
-                        <td data-label="Action">
-                          {isSelf ? (
-                            <span
-                              style={{ fontSize: "12px", color: "#A0AEC0" }}
-                            >
-                              Role locked (Anti-lockout)
-                            </span>
-                          ) : isEditing ? (
-                            <div
-                              style={{
-                                display: "flex",
-                                gap: "8px",
-                                alignItems: "center",
-                              }}
-                            >
-                              <select
+                            {isSelf && (
+                              <span
                                 style={{
-                                  padding: "4px 8px",
-                                  fontSize: "12px",
-                                  borderRadius: 4,
-                                  border: "1px solid #CBD5E0",
+                                  marginLeft: 6,
+                                  fontSize: "11px",
+                                  color: "#718096",
                                 }}
-                                value={selectedNewRole}
-                                onChange={e =>
-                                  setSelectedNewRole(
-                                    e.target.value as AssignableOrgRole
-                                  )
-                                }
                               >
-                                <option value="admin">admin</option>
-                                <option value="manager">manager</option>
-                                <option value="finance">finance</option>
-                                <option value="consultant">consultant</option>
-                                <option value="user">user</option>
-                              </select>
-
-                              {selectedNewRole === "consultant" && (
+                                (You)
+                              </span>
+                            )}
+                          </td>
+                          <td data-label="Status">
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                padding: "2px 8px",
+                                borderRadius: "4px",
+                                fontSize: "11px",
+                                fontWeight: 700,
+                                textTransform: "uppercase",
+                                background:
+                                  userStatus === "active"
+                                    ? "#DEF7EC"
+                                    : "#FDE8E8",
+                                color:
+                                  userStatus === "active"
+                                    ? "#03543F"
+                                    : "#9B1C1C",
+                              }}
+                            >
+                              {userStatus}
+                            </span>
+                          </td>
+                          <td data-label="Linked consultant">
+                            {u.consultantId ? (
+                              (consultants.find(c => c.id === u.consultantId)
+                                ?.name ?? u.consultantId)
+                            ) : (
+                              <span style={{ color: "#A0AEC0" }}>None</span>
+                            )}
+                          </td>
+                          <td data-label="Action">
+                            {isSelf ? (
+                              <span
+                                style={{ fontSize: "12px", color: "#A0AEC0" }}
+                              >
+                                Role locked (Anti-lockout)
+                              </span>
+                            ) : isEditing ? (
+                              <div
+                                style={{
+                                  display: "flex",
+                                  gap: "8px",
+                                  alignItems: "center",
+                                }}
+                              >
                                 <select
                                   style={{
                                     padding: "4px 8px",
@@ -1614,103 +1695,138 @@ export default function Settings({
                                     borderRadius: 4,
                                     border: "1px solid #CBD5E0",
                                   }}
-                                  value={selectedConsultantId}
+                                  value={selectedNewRole}
                                   onChange={e =>
-                                    setSelectedConsultantId(e.target.value)
+                                    setSelectedNewRole(
+                                      e.target.value as AssignableOrgRole
+                                    )
                                   }
                                 >
-                                  <option value="">Select consultant...</option>
-                                  {consultants.filter(c => c.id === u.consultantId || !linkedConsultantIds.has(c.id)).map(c => (
-                                    <option key={c.id} value={c.id}>
-                                      {c.name}
-                                    </option>
-                                  ))}
+                                  <option value="admin">admin</option>
+                                  <option value="manager">manager</option>
+                                  <option value="finance">finance</option>
+                                  <option value="consultant">consultant</option>
+                                  <option value="user">user</option>
                                 </select>
-                              )}
 
-                              <button
-                                className="button button-primary"
+                                {selectedNewRole === "consultant" && (
+                                  <select
+                                    style={{
+                                      padding: "4px 8px",
+                                      fontSize: "12px",
+                                      borderRadius: 4,
+                                      border: "1px solid #CBD5E0",
+                                    }}
+                                    value={selectedConsultantId}
+                                    onChange={e =>
+                                      setSelectedConsultantId(e.target.value)
+                                    }
+                                  >
+                                    <option value="">
+                                      Select consultant...
+                                    </option>
+                                    {consultants
+                                      .filter(
+                                        c =>
+                                          c.id === u.consultantId ||
+                                          !linkedConsultantIds.has(c.id)
+                                      )
+                                      .map(c => (
+                                        <option key={c.id} value={c.id}>
+                                          {c.name}
+                                        </option>
+                                      ))}
+                                  </select>
+                                )}
+
+                                <button
+                                  className="button button-primary"
+                                  style={{
+                                    padding: "4px 10px",
+                                    fontSize: "12px",
+                                  }}
+                                  onClick={() => handleUpdateRole(u)}
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  className="button button-quiet"
+                                  style={{
+                                    padding: "4px 10px",
+                                    fontSize: "12px",
+                                  }}
+                                  onClick={() => setActionUserId(null)}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            ) : (
+                              <div
                                 style={{
-                                  padding: "4px 10px",
-                                  fontSize: "12px",
-                                }}
-                                onClick={() => handleUpdateRole(u)}
-                              >
-                                Save
-                              </button>
-                              <button
-                                className="button button-quiet"
-                                style={{
-                                  padding: "4px 10px",
-                                  fontSize: "12px",
-                                }}
-                                onClick={() => setActionUserId(null)}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : (
-                            <div
-                              style={{
-                                display: "flex",
-                                gap: "6px",
-                                alignItems: "center",
-                              }}
-                            >
-                              <button
-                                className="button button-quiet"
-                                style={{
-                                  padding: "4px 10px",
-                                  fontSize: "12px",
-                                }}
-                                onClick={() => {
-                                  setActionUserId(u.id);
-                                  setSelectedNewRole(
-                                    u.role === "superadmin" ? "admin" : u.role
-                                  );
-                                  setSelectedConsultantId(u.consultantId ?? "");
+                                  display: "flex",
+                                  gap: "6px",
+                                  alignItems: "center",
                                 }}
                               >
-                                Change Role
-                              </button>
-                              <button
-                                className="button button-quiet"
-                                style={{
-                                  padding: "4px 10px",
-                                  fontSize: "12px",
-                                  color:
-                                    userStatus === "active"
-                                      ? "#C53030"
-                                      : "#22543D",
-                                }}
-                                onClick={() => handleToggleStatus(u)}
-                              >
-                                {userStatus === "active" ? "Disable" : "Enable"}
-                              </button>
-                            </div>
-                          )}
+                                <button
+                                  className="button button-quiet"
+                                  style={{
+                                    padding: "4px 10px",
+                                    fontSize: "12px",
+                                  }}
+                                  onClick={() => {
+                                    setActionUserId(u.id);
+                                    setSelectedNewRole(
+                                      u.role === "superadmin" ? "admin" : u.role
+                                    );
+                                    setSelectedConsultantId(
+                                      u.consultantId ?? ""
+                                    );
+                                  }}
+                                >
+                                  Change Role
+                                </button>
+                                <button
+                                  className="button button-quiet"
+                                  style={{
+                                    padding: "4px 10px",
+                                    fontSize: "12px",
+                                    color:
+                                      userStatus === "active"
+                                        ? "#C53030"
+                                        : "#22543D",
+                                  }}
+                                  onClick={() => handleToggleStatus(u)}
+                                >
+                                  {userStatus === "active"
+                                    ? "Disable"
+                                    : "Enable"}
+                                </button>
+                              </div>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                    {(usersQuery.data ?? []).length === 0 && (
+                      <tr>
+                        <td
+                          colSpan={6}
+                          style={{
+                            textAlign: "center",
+                            color: "#A0AEC0",
+                            padding: "20px",
+                          }}
+                        >
+                          No user accounts recorded in database yet. Click
+                          &quot;Provision New User&quot; to add an account.
                         </td>
                       </tr>
-                    );
-                  })}
-                  {(usersQuery.data ?? []).length === 0 && (
-                    <tr>
-                      <td
-                        colSpan={6}
-                        style={{
-                          textAlign: "center",
-                          color: "#A0AEC0",
-                          padding: "20px",
-                        }}
-                      >
-                        No user accounts recorded in database yet. Click
-                        &quot;Provision New User&quot; to add an account.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>}
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </article>
         )}
       </div>

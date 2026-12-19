@@ -133,6 +133,7 @@ const workspaceNav: NavEntry[] = [
     permission: "time.read",
     disallowRoles: ["consultant"],
   },
+  { label: "Plan & Pricing", href: "/pricing", icon: CreditCard },
   { label: "My Profile", href: "/settings", icon: Settings },
 ];
 
@@ -168,6 +169,11 @@ export function AppShell({
     { query: "", limit: 50 },
     { enabled: isSuperadmin, staleTime: 60_000 }
   );
+  const subscriptionQuery = trpc.billing.currentSubscription.useQuery(
+    undefined,
+    { enabled: Boolean(user?.organizationId), staleTime: 30_000 }
+  );
+  const activeSub = subscriptionQuery.data ?? null;
   const signOutAttendanceMutation = trpc.attendance.signOut.useMutation();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -504,6 +510,80 @@ export function AppShell({
           {collapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />}
         </button>
         <div className="content-area">
+          {activeLocation !== "/pricing" && activeSub?.isTrialing && (
+            <div
+              role="status"
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                padding: "10px 16px",
+                marginBottom: "16px",
+                borderRadius: "10px",
+                background: "#ECFDF5",
+                border: "1px solid #A7F3D0",
+                color: "#064E3B",
+                fontSize: "13px",
+              }}
+            >
+              <span>
+                <strong>14-Day Free Trial:</strong>{" "}
+                {activeSub.trialDaysRemaining ?? 0}{" "}
+                {(activeSub.trialDaysRemaining ?? 0) === 1 ? "day" : "days"}{" "}
+                remaining · Growth features unlocked ({activeSub.seatsUsed}/
+                {activeSub.userLimit} active users)
+              </span>
+              <Link
+                href="/pricing"
+                style={{
+                  fontWeight: 700,
+                  color: "#047857",
+                  textDecoration: "underline",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Choose Plan →
+              </Link>
+            </div>
+          )}
+          {activeLocation !== "/pricing" && activeSub?.isExpired && (
+            <div
+              role="alert"
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                padding: "10px 16px",
+                marginBottom: "16px",
+                borderRadius: "10px",
+                background: "#FEF2F2",
+                border: "1px solid #FECACA",
+                color: "#991B1B",
+                fontSize: "13px",
+              }}
+            >
+              <span>
+                <strong>Trial / Subscription Expired (Read-Only Mode):</strong>{" "}
+                All organization data is preserved safely. Editing and new team
+                additions are paused until a plan is purchased.
+              </span>
+              <Link
+                href="/pricing"
+                style={{
+                  fontWeight: 700,
+                  color: "#B91C1C",
+                  textDecoration: "underline",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Reactivate on /pricing →
+              </Link>
+            </div>
+          )}
           <div key={activeLocation} className="page-transition-stage">
             {children}
           </div>
