@@ -23,7 +23,7 @@ services:
       - key: COOKIE_SAME_SITE
         value: "lax"
       - key: CORS_ALLOWED_ORIGINS
-        value: "https://nexcore-frontend.onrender.com,https://nexcore-backend-z808.onrender.com,http://localhost:3000,http://localhost:5000"
+        value: "https://utilityq-backend-zvzh.onrender.com,https://nexcore-frontend.onrender.com,https://nexcore-backend-z808.onrender.com,http://localhost:3000,http://localhost:5000"
       - key: FRONTEND_URL
         value: "https://nexcore-frontend.onrender.com"
       - key: APP_URL
@@ -32,6 +32,10 @@ services:
         value: "NEXCORE <onboarding@resend.dev>"
       - key: RESEND_API_KEY
         sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
       - key: PASSWORD_RESET_CONSOLE_OTP
         value: "false"
       - key: KEEP_ALIVE_ENABLED
@@ -39,7 +43,7 @@ services:
       - key: KEEP_ALIVE_INTERVAL_MINUTES
         value: "12"
       - key: KEEP_ALIVE_URLS
-        value: "https://nexcore-backend-z808.onrender.com/api/ping,https://nexcore-frontend.onrender.com/api/ping"
+        value: "https://utilityq-backend-zvzh.onrender.com/api/ping,https://nexcore-frontend.onrender.com/api/ping"
 
   # 2. Frontend Client Service
   - type: web
@@ -55,7 +59,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: BACKEND_URL
-        value: "https://nexcore-backend-z808.onrender.com"
+        value: "https://utilityq-backend-zvzh.onrender.com"
       - key: NEXT_PUBLIC_BACKEND_URL
-        value: "https://nexcore-backend-z808.onrender.com"
+        value: "https://utilityq-backend-zvzh.onrender.com"
 

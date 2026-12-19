@@ -1,5 +1,6 @@
 import "dotenv/config";
-import { describe, expect, it, beforeAll } from "vitest";
+import { createHmac } from "node:crypto";
+import { describe, expect, it, beforeAll, afterAll } from "vitest";
 import { ObjectId } from "mongodb";
 import { appRouter } from "./routers";
 import {
@@ -30,19 +31,91 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
   let adminB: User;
   let employeeUser: User;
 
+  const originalKeyId = process.env.RAZORPAY_KEY_ID;
+  const originalKeySecret = process.env.RAZORPAY_KEY_SECRET;
+  const originalFetch = globalThis.fetch;
+
+  async function registerPaidOrg(params: {
+    organizationName: string;
+    organizationSlug: string;
+    description?: string;
+    adminName: string;
+    adminEmail: string;
+    password: string;
+  }) {
+    const testKeyId = "rzp_test_multitenant";
+    const testSecret = "rzp_test_multitenant_secret_123";
+    process.env.RAZORPAY_KEY_ID = testKeyId;
+    process.env.RAZORPAY_KEY_SECRET = testSecret;
+    const mockOrderId = `order_mt_${params.organizationSlug}`.slice(0, 32);
+    const mockPaymentId = `pay_mt_${params.organizationSlug}`.slice(0, 32);
+
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          id: mockOrderId,
+          entity: "order",
+          amount: 4529784,
+          amount_paid: 0,
+          amount_due: 4529784,
+          currency: "INR",
+          receipt: "rcpt_mt",
+          status: "created",
+          created_at: Math.floor(Date.now() / 1000),
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )) as unknown as typeof fetch;
+
+    const order = await makeCaller(null).billing.prepareRegistrationOrder({
+      mode: "newUser",
+      planId: "growth",
+      billingCycle: "annual",
+      organizationName: params.organizationName,
+      organizationSlug: params.organizationSlug,
+      description: params.description,
+      adminName: params.adminName,
+      adminEmail: params.adminEmail,
+      password: params.password,
+    });
+    const sig = createHmac("sha256", testSecret)
+      .update(`${order.orderId}|${mockPaymentId}`)
+      .digest("hex");
+    return makeCaller(null).billing.completeRegistrationPayment({
+      checkoutToken: order.checkoutToken,
+      razorpayOrderId: order.orderId,
+      razorpayPaymentId: mockPaymentId,
+      razorpaySignature: sig,
+    });
+  }
+
   beforeAll(async () => {
     await requireMongoDb();
   });
 
+  afterAll(async () => {
+    process.env.RAZORPAY_KEY_ID = originalKeyId;
+    process.env.RAZORPAY_KEY_SECRET = originalKeySecret;
+    globalThis.fetch = originalFetch;
+    const db = await requireMongoDb();
+    const orgIds = [orgA?.id, orgB?.id]
+      .filter((id): id is string => Boolean(id))
+      .map(id => new ObjectId(id));
+    if (orgIds.length > 0) {
+      await db
+        .collection("subscriptionPayments")
+        .deleteMany({ organizationId: { $in: orgIds } });
+    }
+  });
+
   describe("Organization Registration & Creator Role Assignment", () => {
-    it("successfully creates an organization and atomically assigns the creator as an active Admin", async () => {
+    it("creates an organization upon verified Razorpay payment and assigns creator as active Admin", async () => {
       const slugA = `acme-consulting-${runId}`;
-      const res = await makeCaller(null).auth.registerOrganization({
+      const res = await registerPaidOrg({
         organizationName: "Acme Consulting Services",
         organizationSlug: slugA,
         description: "Premier enterprise technology advisory",
         adminName: "Alice Admin",
-        adminEmail: `alice.${runId}@acme.test`,
+        adminEmail: `alice.${runId}@acme-${runId}.test`,
         password: "Password123!",
       });
 
@@ -54,26 +127,12 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       expect(res.user.organizationId).toBe(res.organization.id);
 
       orgA = res.organization;
-      adminA = {
-        id: res.user.id,
-        openId: res.user.openId,
-        name: res.user.name,
-        email: res.user.email,
-        loginMethod: "password",
-        role: "admin",
-        status: "active",
-        membershipStatus: "active",
-        organizationId: res.organization.id,
-        consultantId: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        lastSignedIn: new Date(),
-      };
+      adminA = res.user;
     });
 
     it("prevents conflicting or duplicate organization slugs", async () => {
       await expect(
-        makeCaller(null).auth.registerOrganization({
+        makeCaller(null).auth.validateOrganizationDraft({
           organizationName: "Another Acme",
           organizationSlug: orgA.slug,
           adminName: "Imposter",
@@ -83,33 +142,19 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       ).rejects.toThrow(/already taken/i);
     });
 
-    it("creates a second distinct organization for cross-tenant isolation testing", async () => {
+    it("creates a second distinct paid organization for cross-tenant isolation testing", async () => {
       const slugB = `apex-solutions-${runId}`;
-      const res = await makeCaller(null).auth.registerOrganization({
+      const res = await registerPaidOrg({
         organizationName: "Apex Solutions Global",
         organizationSlug: slugB,
         description: "Global operations and strategy",
         adminName: "Bob Admin",
-        adminEmail: `bob.${runId}@apex.test`,
+        adminEmail: `bob.${runId}@apex-${runId}.test`,
         password: "Password123!",
       });
 
       orgB = res.organization;
-      adminB = {
-        id: res.user.id,
-        openId: res.user.openId,
-        name: res.user.name,
-        email: res.user.email,
-        loginMethod: "password",
-        role: "admin",
-        status: "active",
-        membershipStatus: "active",
-        organizationId: res.organization.id,
-        consultantId: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-        lastSignedIn: new Date(),
-      };
+      adminB = res.user;
     });
   });
 
