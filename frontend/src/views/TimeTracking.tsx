@@ -20,6 +20,7 @@ import {
   PanelHeader,
   StatusBadge,
 } from "@/components/DashboardPrimitives";
+import { CurrencyRepairPanel } from "@/components/CurrencyRepairPanel";
 import { AttendanceHoursGrid } from "@/components/AttendanceHoursGrid";
 import { ConsultantBillableHeatmap } from "@/components/ConsultantBillableHeatmap";
 import { TimeEntryForm } from "@/components/TimeEntryForm";
@@ -757,6 +758,7 @@ export default function TimeTracking({
                 </button>
               )}
             </div>
+            {view === "approvals" && <CurrencyRepairPanel />}
             <DataTable
               className={`time-entry-table ${canViewFinancials ? "has-financials" : ""}`}
               aria-label={

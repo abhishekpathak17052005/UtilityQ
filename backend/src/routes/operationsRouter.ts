@@ -5,6 +5,7 @@ import {
   workspaceProcedure,
 } from "../core/trpc";
 import * as erp from "../erpDb";
+import * as currencyRepairDb from "../currencyRepairDb";
 import * as retainerDb from "../retainerDb";
 import {
   attendanceDateRange,
@@ -216,6 +217,35 @@ export const timeEntriesRouter = router({
       })
     )
     .query(({ ctx, input }) => erp.groupedTimeEntryMetrics(input, ctx.user)),
+  quarantinedCurrency: workspaceProcedure("billing.approve").query(({ ctx }) =>
+    currencyRepairDb.listQuarantinedCurrencyEntries(ctx.user)
+  ),
+  repairCurrency: workspaceProcedure("billing.approve")
+    .input(
+      z.object({
+        timeEntryId: z.string().min(1),
+        resolution: z.enum([
+          "confirm_original",
+          "explicit_conversion",
+          "keep_quarantined",
+          "return_to_draft",
+        ]),
+        authoritativeCurrency: z.enum(["USD", "EUR", "GBP", "INR"]).optional(),
+        sourceCurrency: z.enum(["USD", "EUR", "GBP", "INR"]).optional(),
+        targetCurrency: z.enum(["USD", "EUR", "GBP", "INR"]).optional(),
+        exchangeRate: z.coerce.number().positive().optional(),
+        exchangeRateSource: z.string().trim().max(160).optional(),
+        effectiveDate: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        reason: z.string().trim().min(5).max(500),
+        confirmed: z.boolean(),
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      currencyRepairDb.repairTimeEntryCurrency(input, ctx.user)
+    ),
 });
 
 export const alertsRouter = router({
