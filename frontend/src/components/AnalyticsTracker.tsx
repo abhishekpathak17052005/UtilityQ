@@ -1,13 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "wouter";
+import { sanitizePagePath, trackPageView } from "@/lib/analytics";
 import { trpc } from "@/lib/trpc";
-
-declare global {
-  interface Window {
-    dataLayer?: unknown[];
-    gtag?: (...args: unknown[]) => void;
-  }
-}
 
 const VISITOR_KEY = "uq_visitor_id";
 
@@ -40,7 +34,6 @@ export function AnalyticsTracker() {
   const trackPageViewMutation = trpc.telemetry.trackPageView.useMutation();
   const reportErrorMutation = trpc.telemetry.reportClientError.useMutation();
 
-  const ga4Id = configQuery.data?.ga4MeasurementId?.trim() || "";
   const gscToken = configQuery.data?.gscVerificationToken?.trim() || "";
 
   // Inject Google Search Console verification meta tag
@@ -57,43 +50,34 @@ export function AnalyticsTracker() {
     meta.content = gscToken;
   }, [gscToken]);
 
-  // Configure GA4 Measurement ID using the existing Google tag when present
+  // Track route page views once via GTM dataLayer (no duplicate standalone GA4 tag)
+  // and record anonymous internal page-view telemetry in MongoDB.
   useEffect(() => {
-    if (!ga4Id || typeof document === "undefined") return;
-    window.dataLayer = window.dataLayer || [];
-    if (typeof window.gtag !== "function") {
-      window.gtag = function gtag(...args: unknown[]) {
-        window.dataLayer?.push(args);
-      };
-      window.gtag("js", new Date());
-    }
-    window.gtag("config", ga4Id, { send_page_view: false });
-  }, [ga4Id]);
-
-  // Track route page views in GA4 and MongoDB traffic monitoring
-  useEffect(() => {
-    const cleanPath = (location || "/").split("?")[0] || "/";
+    const cleanPath = sanitizePagePath(location);
     if (lastTrackedPathRef.current === cleanPath) return;
     lastTrackedPathRef.current = cleanPath;
 
-    if (ga4Id && typeof window !== "undefined" && window.gtag) {
-      window.gtag("event", "page_view", {
-        page_path: cleanPath,
-        page_location: window.location.href,
-      });
-    }
+    trackPageView(cleanPath);
 
     const visitorId = getAnonymousVisitorId();
     trackPageViewMutation.mutate({
       path: cleanPath,
       referrer:
         typeof document !== "undefined" && document.referrer
-          ? document.referrer.slice(0, 300)
+          ? sanitizePagePath(
+              (() => {
+                try {
+                  return new URL(document.referrer).pathname;
+                } catch {
+                  return document.referrer;
+                }
+              })()
+            )
           : null,
       visitorId,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [location, ga4Id]);
+  }, [location]);
 
   // Capture unhandled client errors for Superadmin Error & Uptime Monitoring
   useEffect(() => {

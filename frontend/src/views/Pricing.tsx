@@ -31,6 +31,7 @@ import {
   loadPendingOrgSetupDraft,
   type PendingOrgSetupDraft,
 } from "@/lib/pendingOrgSetup";
+import { trackOrganizationCreated, trackPurchase } from "@/lib/analytics";
 import { trpc } from "@/lib/trpc";
 import type { ReportingPeriod } from "@/types";
 
@@ -368,6 +369,30 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
                 razorpayPaymentId: response.razorpay_payment_id,
                 razorpaySignature: response.razorpay_signature,
               });
+              trackOrganizationCreated({
+                plan_id: regOrder.quote.planId,
+                billing_cycle: regOrder.quote.billingCycle,
+                setup_mode:
+                  pendingSetup.mode === "newUser"
+                    ? "new_user"
+                    : "existing_user",
+              });
+              trackPurchase({
+                transaction_id: regOrder.orderId,
+                currency: "INR",
+                value: regOrder.quote.totalInr,
+                tax: regOrder.quote.gstInr,
+                billing_cycle: regOrder.quote.billingCycle,
+                items: [
+                  {
+                    item_id: regOrder.quote.planId,
+                    item_name: regOrder.quote.planName,
+                    item_category: "subscription",
+                    price: regOrder.quote.subtotalInr,
+                    quantity: 1,
+                  },
+                ],
+              });
               clearPendingOrgSetupDraft();
               setPendingSetup(null);
               setCheckoutPlanId(null);
@@ -448,6 +473,22 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
               razorpayOrderId: response.razorpay_order_id,
               razorpayPaymentId: response.razorpay_payment_id,
               razorpaySignature: response.razorpay_signature,
+            });
+            trackPurchase({
+              transaction_id: order.orderId,
+              currency: "INR",
+              value: order.quote.totalInr,
+              tax: order.quote.gstInr,
+              billing_cycle: order.quote.billingCycle,
+              items: [
+                {
+                  item_id: order.quote.planId,
+                  item_name: order.quote.planName,
+                  item_category: "subscription",
+                  price: order.quote.subtotalInr,
+                  quantity: 1,
+                },
+              ],
             });
             await Promise.all([
               utils.billing.currentSubscription.invalidate(),

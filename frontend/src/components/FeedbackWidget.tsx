@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { Loader2, MessageSquarePlus, Star, X } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { trackFeedbackSubmitted } from "@/lib/analytics";
 import { trpc } from "@/lib/trpc";
 
 export function FeedbackWidget() {
@@ -19,6 +20,11 @@ export function FeedbackWidget() {
 
   const submitMutation = trpc.telemetry.submitFeedback.useMutation({
     onSuccess: () => {
+      trackFeedbackSubmitted({
+        feedback_category: category,
+        rating,
+        page_path: location || "/",
+      });
       toast.success("Thank you! Your feedback was sent to the UtilityQ team.");
       setMessage("");
       setRating(5);

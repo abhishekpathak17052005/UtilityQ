@@ -4,6 +4,7 @@ import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { PRODUCT_NAME } from "@/lib/brand";
 import { savePendingOrgSetupDraft } from "@/lib/pendingOrgSetup";
+import { trackLogin, trackSignUp } from "@/lib/analytics";
 import { useAuth } from "@/contexts/AuthContext";
 import {
   ShieldCheck,
@@ -167,6 +168,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   const loginMutation = trpc.auth.login.useMutation({
     onSuccess: async () => {
+      trackLogin();
       try {
         await signInAttendanceMutation.mutateAsync();
       } catch {
@@ -188,6 +190,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   const setupAdminMutation = trpc.auth.setupAdmin.useMutation({
     onSuccess: async () => {
+      trackSignUp("initial_admin_setup");
       try {
         await signInAttendanceMutation.mutateAsync();
       } catch {}
@@ -227,6 +230,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   const employeeSignupMutation = trpc.auth.signup.useMutation({
     onSuccess: async () => {
+      trackSignUp("employee_signup");
       try {
         await signInAttendanceMutation.mutateAsync();
       } catch {}

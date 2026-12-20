@@ -712,7 +712,7 @@ export default function Superadmin({
                       <div className="sa-summary-meta">
                         <span>
                           {data.config.ga4MeasurementId
-                            ? "gtag.js active"
+                            ? "Managed via GTM"
                             : "Add Measurement ID"}
                         </span>
                         <ArrowUpRight size={14} color="#047857" />
@@ -1667,8 +1667,9 @@ export default function Superadmin({
                       <div className="sa-eyebrow">Web analytics</div>
                       <h2 className="sa-card-title">Google Analytics 4</h2>
                       <p className="sa-card-subtitle">
-                        Automatically injects <code>gtag.js</code> across
-                        UtilityQ pages.
+                        Record your GA4 Measurement ID for reference. In
+                        production, GA4 is loaded through Google Tag Manager
+                        (<code>GTM-5JMQDPS6</code>) to avoid duplicate tags.
                       </p>
                     </div>
                     <StatusBadge

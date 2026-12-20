@@ -62,4 +62,8 @@ services:
         value: "https://utilityq-backend-zvzh.onrender.com"
       - key: NEXT_PUBLIC_BACKEND_URL
         value: "https://utilityq-backend-zvzh.onrender.com"
+      - key: NEXT_PUBLIC_GTM_ID
+        value: "GTM-5JMQDPS6"
+      - key: NEXT_PUBLIC_ENABLE_ANALYTICS
+        value: "true"
 
