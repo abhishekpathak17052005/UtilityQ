@@ -66,9 +66,9 @@ describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008)", () => {
       expect(hasPermission("consultant", "expenses.write")).toBe(false);
       expect(hasPermission("consultant", "expenses.approve")).toBe(false);
 
-      // Manager: review/approve only (no write/self)
+      // Manager: read-only visibility (no approval/write/self until project assignment model exists)
       expect(hasPermission("manager", "expenses.read")).toBe(true);
-      expect(hasPermission("manager", "expenses.approve")).toBe(true);
+      expect(hasPermission("manager", "expenses.approve")).toBe(false);
       expect(hasPermission("manager", "expenses.write")).toBe(false);
       expect(hasPermission("manager", "expenses.self")).toBe(false);
 

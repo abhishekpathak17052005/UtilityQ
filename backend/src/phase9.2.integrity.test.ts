@@ -713,7 +713,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
     });
 
     it("Manager retains expense approval permission but financial metrics are scrubbed", async () => {
-      expect(hasPermission("manager", "expenses.approve")).toBe(true);
+      expect(hasPermission("manager", "expenses.approve")).toBe(false);
       expect(hasPermission("manager", "billing.approve")).toBe(false);
       expect(hasPermission("manager", "metrics.financial")).toBe(false);
 

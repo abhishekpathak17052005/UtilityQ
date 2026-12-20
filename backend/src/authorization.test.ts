@@ -47,7 +47,7 @@ describe("authorization policy", () => {
     expect(hasPermission("admin", "projects.manage")).toBe(false);
     expect(hasPermission("finance", "expenses.approve")).toBe(true);
     expect(hasPermission("finance", "billing.approve")).toBe(true);
-    expect(hasPermission("manager", "expenses.approve")).toBe(true);
+    expect(hasPermission("manager", "expenses.approve")).toBe(false);
     expect(hasPermission("manager", "billing.approve")).toBe(false);
     expect(hasPermission("admin", "metrics.financial")).toBe(false);
     expect(hasPermission("admin", "metrics.utilization")).toBe(false);
@@ -121,7 +121,7 @@ describe("authorization policy", () => {
     await expectForbidden(
       manager.timeEntries.approve({ id: "507f1f77bcf86cd799439012" })
     );
-    expect(hasPermission("manager", "expenses.approve")).toBe(true);
+    expect(hasPermission("manager", "expenses.approve")).toBe(false);
     expect(hasPermission("manager", "billing.approve")).toBe(false);
   });
 

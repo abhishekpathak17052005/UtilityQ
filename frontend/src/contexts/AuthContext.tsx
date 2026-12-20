@@ -68,7 +68,6 @@ const permissions: Record<ClientRole, readonly ClientPermission[]> = {
     "time.read",
     "time.write",
     "time.submit",
-    "expenses.approve",
     "expenses.read",
     "metrics.utilization",
   ],
