@@ -1085,7 +1085,7 @@ function App() {
     <ErrorBoundary>
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
-          <Toaster />
+          <Toaster position="bottom-center" />
           <AuthProvider
             value={{
               user: authQuery.data ?? null,
