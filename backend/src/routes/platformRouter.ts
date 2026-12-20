@@ -10,6 +10,14 @@ import {
   platformDeleteOrganization,
   platformUpdateUser,
 } from "../platformDb";
+import {
+  getPlatformAnalyticsConfig,
+  getPlatformTelemetryDashboard,
+  listCustomerFeedback,
+  resolveErrorLog,
+  updateCustomerFeedbackStatus,
+  updatePlatformAnalyticsConfig,
+} from "../telemetryDb";
 
 const platformRoleSchema = z.enum([
   "superadmin",
@@ -107,4 +115,46 @@ export const platformRouter = router({
       })
     )
     .mutation(({ ctx, input }) => platformUpdateUser(ctx.user.id, input)),
+  analyticsConfig: superadminProcedure.query(() =>
+    getPlatformAnalyticsConfig()
+  ),
+  updateAnalyticsConfig: superadminProcedure
+    .input(
+      z.object({
+        ga4MeasurementId: z.string().trim().max(64),
+        ga4PropertyId: z.string().trim().max(64),
+        gscVerificationToken: z.string().trim().max(180),
+        gscSiteUrl: z.string().trim().max(240),
+      })
+    )
+    .mutation(({ input }) => updatePlatformAnalyticsConfig(input)),
+  telemetryDashboard: superadminProcedure
+    .input(
+      z
+        .object({ days: z.number().int().min(7).max(90).default(14) })
+        .default({ days: 14 })
+    )
+    .query(({ input }) => getPlatformTelemetryDashboard(input.days)),
+  resolveError: superadminProcedure
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(({ input }) => resolveErrorLog(input.id)),
+  feedbackList: superadminProcedure
+    .input(
+      z
+        .object({
+          status: z.enum(["open", "reviewed", "resolved"]).optional(),
+        })
+        .optional()
+    )
+    .query(({ input }) => listCustomerFeedback(input?.status)),
+  updateFeedbackStatus: superadminProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        status: z.enum(["open", "reviewed", "resolved"]),
+      })
+    )
+    .mutation(({ input }) =>
+      updateCustomerFeedbackStatus(input.id, input.status)
+    ),
 });

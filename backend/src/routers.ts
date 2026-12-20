@@ -24,6 +24,7 @@ import {
 import { platformRouter } from "./routes/platformRouter";
 import { billingRouter } from "./routes/billingRouter";
 import { revenueRouter } from "./routes/revenueRouter";
+import { telemetryRouter } from "./routes/telemetryRouter";
 
 export const appRouter = router({
   system: systemRouter,
@@ -34,6 +35,7 @@ export const appRouter = router({
   users: usersRouter,
   platform: platformRouter,
   billing: billingRouter,
+  telemetry: telemetryRouter,
   attendance: attendanceRouter,
   presence: presenceRouter,
   consultants: consultantsRouter,

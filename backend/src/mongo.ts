@@ -532,6 +532,25 @@ async function ensureIndexes(db: Db) {
         { key: { normalizedEmail: 1 } },
         { key: { corporateDomain: 1 } },
       ]),
+    db
+      .collection("analyticsEvents")
+      .createIndexes([
+        { key: { type: 1, createdAt: -1 } },
+        { key: { date: 1, type: 1 } },
+        { key: { path: 1, createdAt: -1 } },
+      ]),
+    db
+      .collection("errorLogs")
+      .createIndexes([
+        { key: { createdAt: -1 } },
+        { key: { resolved: 1, createdAt: -1 } },
+      ]),
+    db
+      .collection("customerFeedback")
+      .createIndexes([
+        { key: { createdAt: -1 } },
+        { key: { status: 1, createdAt: -1 } },
+      ]),
   ]);
 }
 

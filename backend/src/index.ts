@@ -12,6 +12,7 @@ import {
   stopKeepAliveScheduler,
 } from "./keepAlive";
 import { sweepAllTrialExpirationNotifications } from "./subscriptionDb";
+import { recordErrorLog } from "./telemetryDb";
 
 const port = Number(process.env.PORT || "5000");
 const hostname = "0.0.0.0";
@@ -45,10 +46,10 @@ async function start() {
   const allowedOrigins = process.env.CORS_ALLOWED_ORIGINS
     ? process.env.CORS_ALLOWED_ORIGINS.split(",").map(s => s.trim())
     : [
-      "http://localhost:3000",
-      "http://127.0.0.1:3000",
-      process.env.FRONTEND_URL,
-    ].filter(Boolean);
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        process.env.FRONTEND_URL,
+      ].filter(Boolean);
 
   if (isProduction && allowedOrigins.includes("*")) {
     throw new Error(
@@ -172,7 +173,21 @@ async function start() {
 
   app.use(
     "/api/trpc",
-    createExpressMiddleware({ router: appRouter, createContext })
+    createExpressMiddleware({
+      router: appRouter,
+      createContext,
+      onError({ error, path }) {
+        if (error.code === "INTERNAL_SERVER_ERROR") {
+          void recordErrorLog({
+            source: "backend",
+            message: error.message || "Internal server error",
+            stack: error.stack ?? null,
+            path: path ? `/api/trpc/${path}` : "/api/trpc",
+            statusCode: 500,
+          });
+        }
+      },
+    })
   );
 
   server.on("error", error => {
@@ -207,9 +222,12 @@ async function start() {
         6 * 60 * 60 * 1000
       ).unref();
       sweepAllTrialExpirationNotifications().catch(() => undefined);
-      setInterval(() => {
-        sweepAllTrialExpirationNotifications().catch(() => undefined);
-      }, 6 * 60 * 60 * 1000).unref();
+      setInterval(
+        () => {
+          sweepAllTrialExpirationNotifications().catch(() => undefined);
+        },
+        6 * 60 * 60 * 1000
+      ).unref();
       if (
         isProduction &&
         !mongoHealth.transactionsSupported &&
