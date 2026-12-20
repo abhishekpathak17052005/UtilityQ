@@ -134,6 +134,29 @@ async function start() {
       timestamp: new Date().toISOString(),
     });
   };
+  const buildTimestamp =
+    process.env.BUILD_TIMESTAMP || new Date().toISOString();
+  const commitSha = (
+    process.env.RENDER_GIT_COMMIT ||
+    process.env.GIT_COMMIT_SHA ||
+    process.env.COMMIT_SHA ||
+    "unknown"
+  ).trim();
+  const shortSha =
+    commitSha !== "unknown" ? commitSha.slice(0, 7) : "unknown";
+
+  app.get("/api/version", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.status(200).json({
+      service: "UtilityQ ERP API",
+      version: "1.0.0",
+      commitSha,
+      shortSha,
+      buildTimestamp,
+      environment: process.env.NODE_ENV || "development",
+    });
+  });
+
   app.get("/api/ping", handlePing);
   app.get("/health", handlePing);
 
