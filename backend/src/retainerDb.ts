@@ -368,19 +368,94 @@ export async function activateRetainer(
   if (existing.status !== "DRAFT") {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: `Cannot activate a retainer with status ${existing.status}.`,
+      message: `Cannot activate a retainer with status ${existing.status}. Only DRAFT retainers can be activated.`,
+    });
+  }
+
+  if (existing.type === "AMOUNT") {
+    if (
+      existing.contractedAmount == null ||
+      !Number.isFinite(existing.contractedAmount) ||
+      existing.contractedAmount <= 0
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "Amount-based retainer must have a positive contracted amount before activation.",
+      });
+    }
+    if (!existing.currency) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "Amount-based retainer must specify an ISO currency before activation.",
+      });
+    }
+  } else if (existing.type === "HOURS") {
+    if (
+      existing.contractedHours == null ||
+      !Number.isFinite(existing.contractedHours) ||
+      existing.contractedHours <= 0
+    ) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "Hours-based retainer must have positive contracted hours before activation.",
+      });
+    }
+  }
+
+  if (!existing.startDate || !existing.endDate || existing.startDate > existing.endDate) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Retainer start date must be on or before end date.",
     });
   }
 
   const now = new Date();
+  const actorId = recordId(actor.id);
 
-  await collection<RetainerDocument>(db, "retainers").updateOne(
-    { _id: key },
-    { $set: { status: "ACTIVE", updatedAt: now } }
+  const updateRes = await collection<RetainerDocument>(db, "retainers").updateOne(
+    { _id: key, status: "DRAFT", ...orgFilter(actor) },
+    {
+      $set: {
+        status: "ACTIVE",
+        updatedAt: now,
+        activatedAt: now,
+        activatedBy: actorId,
+      } as Partial<RetainerDocument>,
+    }
   );
+
+  if (updateRes.matchedCount === 0) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Retainer could not be activated because its status changed concurrently.",
+    });
+  }
+
+  await db.collection("auditLogs").insertOne({
+    _id: new ObjectId(),
+    organizationId: existing.organizationId ?? null,
+    actorId,
+    actorRole: actor.role,
+    action: "retainer.activated",
+    targetType: "retainer",
+    targetId: key,
+    previousState: { status: existing.status },
+    newState: {
+      status: "ACTIVE",
+      type: existing.type,
+      currency: existing.currency,
+      contractedAmount: existing.contractedAmount,
+      contractedHours: existing.contractedHours,
+    },
+    createdAt: now,
+  });
 
   const updated = await collection<RetainerDocument>(db, "retainers").findOne({
     _id: key,
+    ...orgFilter(actor),
   });
   if (!updated)
     throw new TRPCError({
@@ -425,10 +500,37 @@ export async function terminateRetainer(
 
   const now = new Date();
 
-  await collection<RetainerDocument>(db, "retainers").updateOne(
-    { _id: key },
-    { $set: { status: "TERMINATED", updatedAt: now } }
+  const updateRes = await collection<RetainerDocument>(db, "retainers").updateOne(
+    { _id: key, status: { $ne: "TERMINATED" }, ...orgFilter(actor) },
+    {
+      $set: {
+        status: "TERMINATED",
+        updatedAt: now,
+        terminatedAt: now,
+        terminatedBy: recordId(actor.id),
+      } as Partial<RetainerDocument>,
+    }
   );
+
+  if (updateRes.matchedCount === 0) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: "Retainer is already terminated or could not be updated.",
+    });
+  }
+
+  await db.collection("auditLogs").insertOne({
+    _id: new ObjectId(),
+    organizationId: existing.organizationId ?? null,
+    actorId: recordId(actor.id),
+    actorRole: actor.role,
+    action: "retainer.terminated",
+    targetType: "retainer",
+    targetId: key,
+    previousState: { status: existing.status },
+    newState: { status: "TERMINATED" },
+    createdAt: now,
+  });
 
   const updated = await collection<RetainerDocument>(db, "retainers").findOne({
     _id: key,
