@@ -23,6 +23,52 @@ import {
 import { canViewFinancialData } from "./financialAccess";
 import { idToString as id, parseRecordId } from "./dbHelpers";
 
+export interface InvoicePaymentDocument {
+  _id: ObjectId;
+  organizationId: ObjectId | null;
+  invoiceId: ObjectId;
+  amount: number;
+  currency: CurrencyCode;
+  paymentDate: string; // YYYY-MM-DD
+  method: "bank_transfer" | "upi" | "razorpay" | "card" | "cheque" | "cash" | "other";
+  reference: string;
+  note: string | null;
+  recordedBy: ObjectId;
+  recordedAt: Date;
+}
+
+export interface RecordInvoicePaymentInput {
+  invoiceId: string;
+  amount: number;
+  currency: CurrencyCode;
+  paymentDate: string;
+  method: InvoicePaymentDocument["method"];
+  reference: string;
+  note?: string | null;
+}
+
+export function assertValidInvoiceDates(issueDate: string, dueDate: string): void {
+  const isoDate = /^\d{4}-\d{2}-\d{2}$/;
+  if (!isoDate.test(issueDate)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Issue date must be in YYYY-MM-DD format.",
+    });
+  }
+  if (!isoDate.test(dueDate)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Due date must be in YYYY-MM-DD format.",
+    });
+  }
+  if (dueDate < issueDate) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Due date must be on or after issue date.",
+    });
+  }
+}
+
 export function recordId(value: string): ObjectId {
   return parseRecordId(value);
 }
@@ -184,7 +230,7 @@ export async function listInvoices(
   page: number;
   pageSize: number;
 }> {
-  assertPermission(actor, "clients.read");
+  assertPermission(actor, "invoices.read");
   const db = await requireMongoDb();
 
   const filter: Filter<InvoiceDocument> = { ...orgFilter(actor) };
@@ -256,7 +302,7 @@ export async function getInvoice(
   idValue: string,
   actor: User
 ): Promise<Invoice> {
-  assertPermission(actor, "clients.read");
+  assertPermission(actor, "invoices.read");
   const db = await requireMongoDb();
   const key = recordId(idValue);
 
@@ -284,7 +330,8 @@ export async function createInvoice(
   input: CreateInvoiceInput,
   actor: User
 ): Promise<Invoice> {
-  assertPermission(actor, "clients.manage");
+  assertPermission(actor, "invoices.manage");
+  assertValidInvoiceDates(input.issueDate, input.dueDate);
   const db = await requireMongoDb();
 
   const clientKey = recordId(input.clientId);
@@ -384,7 +431,8 @@ export async function generateInvoiceFromTimeEntries(
   input: GenerateInvoiceFromTimeInput,
   actor: User
 ): Promise<Invoice> {
-  assertPermission(actor, "clients.manage");
+  assertPermission(actor, "invoices.manage");
+  assertValidInvoiceDates(input.issueDate, input.dueDate);
   const db = await requireMongoDb();
 
   const clientKey = recordId(input.clientId);
@@ -504,7 +552,17 @@ export async function generateInvoiceFromTimeEntries(
     groupMap.set(groupKey, current);
   }
 
-  const currency = timeEntries[0].currency || client.defaultCurrency || "USD";
+  const distinctCurrencies = [
+    ...new Set(timeEntries.map(e => e.currency || client.defaultCurrency || "USD")),
+  ];
+  if (distinctCurrencies.length > 1) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Cannot generate invoice from mixed-currency time entries (${distinctCurrencies.join(", ")}). Generate separate invoices per currency or repair legacy entries first.`,
+    });
+  }
+
+  const currency = distinctCurrencies[0];
 
   const lineItems: InvoiceItem[] = [];
   let subtotal = 0;
@@ -654,7 +712,7 @@ export async function updateInvoiceStatus(
   newStatus: InvoiceStatus,
   actor: User
 ): Promise<Invoice> {
-  assertPermission(actor, "clients.manage");
+  assertPermission(actor, "invoices.manage");
   const db = await requireMongoDb();
   const key = recordId(idValue);
 
@@ -672,16 +730,34 @@ export async function updateInvoiceStatus(
     });
   }
 
+  if (newStatus === "Sent" && doc.dueDate < doc.issueDate) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Cannot send invoice with invalid dates (due date is before issue date). Correct the invoice dates via the audited action first.",
+    });
+  }
+
+  if (newStatus === "Paid") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Invoices cannot be marked Paid directly. Record a verified payment event with reference details instead.",
+    });
+  }
+
   const now = new Date();
   const updates: Record<string, any> = {
     status: newStatus,
     updatedAt: now,
   };
 
-  if (newStatus === "Paid" && !doc.paidAt) {
-    updates.paidAt = now;
-  } else if (newStatus !== "Paid") {
-    updates.paidAt = null;
+  if (doc.status === "Paid") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Paid invoices cannot be reverted directly. Use a payment reversal/adjustment event.",
+    });
   }
 
   await collection<InvoiceDocument>(db, "invoices").updateOne(
@@ -696,11 +772,250 @@ export async function updateInvoiceStatus(
   return getInvoice(idValue, actor);
 }
 
+export async function listInvoicePayments(invoiceId: string, actor: User) {
+  assertPermission(actor, "invoices.read");
+  const db = await requireMongoDb();
+  const invKey = recordId(invoiceId);
+  const inv = await collection<InvoiceDocument>(db, "invoices").findOne({
+    _id: invKey,
+    ...orgFilter(actor),
+  });
+  if (!inv) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+  }
+  const rows = await collection<InvoicePaymentDocument>(db, "invoicePayments")
+    .find({ invoiceId: invKey, ...orgFilter(actor) })
+    .sort({ recordedAt: -1 })
+    .toArray();
+  return rows.map(p => ({
+    id: id(p._id),
+    invoiceId: id(p.invoiceId),
+    amount: p.amount,
+    currency: p.currency,
+    paymentDate: p.paymentDate,
+    method: p.method,
+    reference: p.reference,
+    note: p.note,
+    recordedBy: id(p.recordedBy),
+    recordedAt: p.recordedAt.toISOString(),
+  }));
+}
+
+export async function recordInvoicePayment(
+  input: RecordInvoicePaymentInput,
+  actor: User
+) {
+  assertPermission(actor, "invoices.manage");
+  const db = await requireMongoDb();
+  const invKey = recordId(input.invoiceId);
+  const inv = await collection<InvoiceDocument>(db, "invoices").findOne({
+    _id: invKey,
+    ...orgFilter(actor),
+  });
+  if (!inv) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+  }
+  if (inv.status === "Cancelled") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Cannot record a payment against a cancelled invoice.",
+    });
+  }
+  if (inv.dueDate < inv.issueDate) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Cannot record payment on an invoice with invalid dates (due date before issue date). Correct the invoice dates first.",
+    });
+  }
+  if (input.currency !== inv.currency) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Payment currency (${input.currency}) must match invoice currency (${inv.currency}).`,
+    });
+  }
+  const amount = Math.round(Number(input.amount) * 100) / 100;
+  if (!Number.isFinite(amount) || amount <= 0) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Payment amount must be greater than zero.",
+    });
+  }
+  const reference = input.reference.trim();
+  if (!reference) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Transaction/reference number is required.",
+    });
+  }
+
+  const paymentsCol = collection<InvoicePaymentDocument>(db, "invoicePayments");
+  const duplicate = await paymentsCol.findOne({
+    invoiceId: invKey,
+    reference,
+    ...orgFilter(actor),
+  });
+  if (duplicate) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message: `A payment with reference "${reference}" has already been recorded for this invoice.`,
+    });
+  }
+
+  const existing = await paymentsCol
+    .find({ invoiceId: invKey, ...orgFilter(actor) })
+    .toArray();
+  const alreadyPaid = existing.reduce((sum, p) => sum + p.amount, 0);
+  const remaining = Math.round((inv.total - alreadyPaid) * 100) / 100;
+  if (amount > remaining + 0.01) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Payment (${amount} ${inv.currency}) exceeds remaining invoice balance (${remaining} ${inv.currency}).`,
+    });
+  }
+
+  const now = new Date();
+  const paymentDoc: InvoicePaymentDocument = {
+    _id: new ObjectId(),
+    organizationId: inv.organizationId ?? null,
+    invoiceId: invKey,
+    amount,
+    currency: inv.currency,
+    paymentDate: input.paymentDate,
+    method: input.method,
+    reference,
+    note: input.note?.trim() || null,
+    recordedBy: recordId(actor.id),
+    recordedAt: now,
+  };
+  await paymentsCol.insertOne(paymentDoc);
+
+  const newTotalPaid = Math.round((alreadyPaid + amount) * 100) / 100;
+  const isPaidInFull = newTotalPaid >= inv.total - 0.01;
+  if (isPaidInFull) {
+    await collection<InvoiceDocument>(db, "invoices").updateOne(
+      { _id: invKey },
+      { $set: { status: "Paid", paidAt: now, updatedAt: now } }
+    );
+  } else {
+    await collection<InvoiceDocument>(db, "invoices").updateOne(
+      { _id: invKey },
+      { $set: { updatedAt: now } }
+    );
+  }
+
+  await db.collection("auditLogs").insertOne({
+    _id: new ObjectId(),
+    organizationId: inv.organizationId,
+    actorId: recordId(actor.id),
+    actorRole: actor.role,
+    action: "invoice.payment_recorded",
+    targetType: "invoice",
+    targetId: invKey,
+    previousState: { status: inv.status, paidAmount: alreadyPaid },
+    newState: {
+      status: isPaidInFull ? "Paid" : inv.status,
+      paidAmount: newTotalPaid,
+      paymentId: paymentDoc._id.toHexString(),
+      currency: inv.currency,
+    },
+    metadata: { reference, method: input.method },
+    createdAt: now,
+  });
+
+  return {
+    payment: {
+      id: id(paymentDoc._id),
+      invoiceId: input.invoiceId,
+      amount: paymentDoc.amount,
+      currency: paymentDoc.currency,
+      paymentDate: paymentDoc.paymentDate,
+      method: paymentDoc.method,
+      reference: paymentDoc.reference,
+      note: paymentDoc.note,
+      recordedBy: actor.id,
+      recordedAt: now.toISOString(),
+    },
+    invoiceStatus: isPaidInFull ? ("Paid" as InvoiceStatus) : inv.status,
+    totalPaid: newTotalPaid,
+    remainingBalance: Math.max(0, Math.round((inv.total - newTotalPaid) * 100) / 100),
+  };
+}
+
+export async function correctInvoiceDates(
+  input: {
+    invoiceId: string;
+    issueDate: string;
+    dueDate: string;
+    reason: string;
+  },
+  actor: User
+): Promise<Invoice> {
+  assertPermission(actor, "invoices.manage");
+  assertValidInvoiceDates(input.issueDate, input.dueDate);
+  const reason = input.reason.trim();
+  if (reason.length < 5) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "A reason (at least 5 characters) is required to audit date corrections.",
+    });
+  }
+  const db = await requireMongoDb();
+  const key = recordId(input.invoiceId);
+  const existing = await collection<InvoiceDocument>(db, "invoices").findOne({
+    _id: key,
+    ...orgFilter(actor),
+  });
+  if (!existing) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
+  }
+  if (existing.status === "Cancelled") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Cannot correct dates on a cancelled invoice.",
+    });
+  }
+
+  const now = new Date();
+  await collection<InvoiceDocument>(db, "invoices").updateOne(
+    { _id: key, ...orgFilter(actor) },
+    {
+      $set: {
+        issueDate: input.issueDate,
+        dueDate: input.dueDate,
+        updatedAt: now,
+      },
+    }
+  );
+
+  await db.collection("auditLogs").insertOne({
+    _id: new ObjectId(),
+    organizationId: existing.organizationId ?? null,
+    actorId: recordId(actor.id),
+    actorRole: actor.role,
+    action: "invoice.dates_corrected",
+    targetType: "invoice",
+    targetId: key,
+    previousState: {
+      issueDate: existing.issueDate,
+      dueDate: existing.dueDate,
+    },
+    newState: {
+      issueDate: input.issueDate,
+      dueDate: input.dueDate,
+    },
+    metadata: { reason },
+    createdAt: now,
+  });
+
+  return getInvoice(input.invoiceId, actor);
+}
+
 export async function deleteInvoice(
   idValue: string,
   actor: User
 ): Promise<{ success: boolean }> {
-  assertPermission(actor, "clients.manage");
+  assertPermission(actor, "invoices.manage");
   const db = await requireMongoDb();
   const key = recordId(idValue);
 
@@ -749,7 +1064,7 @@ export async function invoiceMetrics(actor: User): Promise<{
     cancelled: number;
   };
 }> {
-  assertPermission(actor, "clients.read");
+  assertPermission(actor, "invoices.read");
   const db = await requireMongoDb();
 
   const invoices = await collection<InvoiceDocument>(db, "invoices")

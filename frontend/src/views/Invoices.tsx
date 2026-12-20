@@ -51,8 +51,8 @@ export default function Invoices({
   projects,
 }: InvoicesProps) {
   const { can, user } = useAuth();
-  const canManage = can("clients.manage");
-  const canRead = can("clients.read");
+  const canManage = can("invoices.manage");
+  const canRead = can("invoices.read");
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedClient, setSelectedClient] = useState("All");
@@ -65,6 +65,67 @@ export default function Invoices({
   const [previewInvoice, setPreviewInvoice] = useState<InvoiceRecord | null>(
     null
   );
+  const [paymentInvoice, setPaymentInvoice] = useState<InvoiceRecord | null>(
+    null
+  );
+  const [payAmount, setPayAmount] = useState("");
+  const [payDate, setPayDate] = useState(
+    new Date().toISOString().split("T")[0]
+  );
+  const [payMethod, setPayMethod] = useState<
+    "bank_transfer" | "upi" | "razorpay" | "card" | "cheque" | "cash" | "other"
+  >("bank_transfer");
+  const [payReference, setPayReference] = useState("");
+  const [payNote, setPayNote] = useState("");
+  const [payConfirmed, setPayConfirmed] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const [dateRepairInvoice, setDateRepairInvoice] =
+    useState<InvoiceRecord | null>(null);
+  const [repairIssueDate, setRepairIssueDate] = useState("");
+  const [repairDueDate, setRepairDueDate] = useState("");
+  const [repairReason, setRepairReason] = useState("");
+  const [repairError, setRepairError] = useState<string | null>(null);
+
+  const createEmptyInvoiceModel = () => {
+    const today = new Date().toISOString().split("T")[0];
+    const in30Days = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+      .toISOString()
+      .split("T")[0];
+    return {
+      clientId: "",
+      projectId: "",
+      issueDate: today,
+      dueDate: in30Days,
+      currency: "USD" as CurrencyCode,
+      taxPercent: 0,
+      terms: "Net 30",
+      notes: "",
+      items: [
+        {
+          description: "Consulting & Advisory Services",
+          hours: 40,
+          rate: 150,
+          amount: 6000,
+        },
+      ],
+    };
+  };
+
+  const resetCreateForm = () => {
+    const defaults = createEmptyInvoiceModel();
+    setCreateClientId(defaults.clientId);
+    setCreateProjectId(defaults.projectId);
+    setCreateIssueDate(defaults.issueDate);
+    setCreateDueDate(defaults.dueDate);
+    setCreateCurrency(defaults.currency);
+    setCreateTaxPercent(defaults.taxPercent);
+    setCreateTerms(defaults.terms);
+    setCreateNotes(defaults.notes);
+    setCreateItems(defaults.items);
+    setCreateFormError(null);
+  };
+
+  const [createFormError, setCreateFormError] = useState<string | null>(null);
 
   // Manual create form state
   const [createClientId, setCreateClientId] = useState("");
@@ -139,11 +200,13 @@ export default function Invoices({
   const createMutation = trpc.invoices.create.useMutation({
     onSuccess: data => {
       toast.success(`Invoice ${data.invoiceNumber} created in Draft.`);
+      resetCreateForm();
       setShowCreateModal(false);
       utils.invoices.list.invalidate();
       utils.invoices.metrics.invalidate();
     },
     onError: err => {
+      setCreateFormError(err.message || "Failed to create invoice.");
       toast.error(err.message || "Failed to create invoice.");
     },
   });
@@ -177,6 +240,77 @@ export default function Invoices({
       toast.error(err.message || "Failed to update invoice status.");
     },
   });
+
+  const paymentsQuery = trpc.invoices.listPayments.useQuery(
+    { invoiceId: paymentInvoice?.id ?? "" },
+    { enabled: Boolean(canRead && paymentInvoice?.id) }
+  );
+  const previousPayments = paymentsQuery.data ?? [];
+  const alreadyPaidAmount =
+    Math.round(
+      previousPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0) * 100
+    ) / 100;
+  const outstandingBalance = paymentInvoice
+    ? Math.max(
+        0,
+        Math.round((paymentInvoice.total - alreadyPaidAmount) * 100) / 100
+      )
+    : 0;
+
+  const correctDatesMutation = trpc.invoices.correctDates.useMutation({
+    onSuccess: updated => {
+      toast.success(
+        `Dates corrected and audited for ${updated.invoiceNumber}.`
+      );
+      setDateRepairInvoice(null);
+      setRepairReason("");
+      setRepairError(null);
+      utils.invoices.list.invalidate();
+      utils.invoices.metrics.invalidate();
+    },
+    onError: err => {
+      setRepairError(err.message || "Failed to correct invoice dates.");
+      toast.error(err.message || "Failed to correct invoice dates.");
+    },
+  });
+
+  const openDateRepairModal = (inv: InvoiceRecord) => {
+    setDateRepairInvoice(inv);
+    setRepairIssueDate(inv.issueDate);
+    setRepairDueDate(inv.dueDate >= inv.issueDate ? inv.dueDate : inv.issueDate);
+    setRepairReason("");
+    setRepairError(null);
+  };
+
+  const recordPaymentMutation = trpc.invoices.recordPayment.useMutation({
+    onSuccess: result => {
+      toast.success(
+        `Payment of ${result.payment.amount} ${result.payment.currency} recorded (${result.invoiceStatus}).`
+      );
+      setPaymentInvoice(null);
+      setPayReference("");
+      setPayNote("");
+      setPayConfirmed(false);
+      setPayError(null);
+      utils.invoices.list.invalidate();
+      utils.invoices.metrics.invalidate();
+    },
+    onError: err => {
+      setPayError(err.message || "Failed to record payment.");
+      toast.error(err.message || "Failed to record payment.");
+    },
+  });
+
+  const openPaymentModal = (inv: InvoiceRecord) => {
+    setPaymentInvoice(inv);
+    setPayAmount(String(inv.total));
+    setPayDate(new Date().toISOString().split("T")[0]);
+    setPayMethod("bank_transfer");
+    setPayReference("");
+    setPayNote("");
+    setPayConfirmed(false);
+    setPayError(null);
+  };
 
   const deleteMutation = trpc.invoices.delete.useMutation({
     onSuccess: () => {
@@ -312,7 +446,10 @@ export default function Invoices({
                     alignItems: "center",
                     gap: "6px",
                   }}
-                  onClick={() => setShowCreateModal(true)}
+                  onClick={() => {
+                    resetCreateForm();
+                    setShowCreateModal(true);
+                  }}
                 >
                   <Plus size={15} />
                   <span>Create Invoice</span>
@@ -608,9 +745,16 @@ export default function Invoices({
                       <td style={{ color: "#475569" }}>{inv.issueDate}</td>
                       <td style={{ color: "#475569" }}>{inv.dueDate}</td>
                       <td>
-                        <StatusBadge tone={getStatusBadgeTone(inv.status)}>
-                          {inv.status}
-                        </StatusBadge>
+                        <div style={{ display: "inline-flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
+                          <StatusBadge tone={getStatusBadgeTone(inv.status)}>
+                            {inv.status}
+                          </StatusBadge>
+                          {inv.dueDate < inv.issueDate && (
+                            <StatusBadge tone="danger">
+                              Invalid dates
+                            </StatusBadge>
+                          )}
+                        </div>
                       </td>
                       <td
                         style={{
@@ -640,7 +784,27 @@ export default function Invoices({
                             <Printer size={13} /> View
                           </button>
 
-                          {canManage && inv.status === "Draft" && (
+                          {canManage &&
+                            inv.status !== "Cancelled" &&
+                            inv.dueDate < inv.issueDate && (
+                              <button
+                                type="button"
+                                className="button button-quiet"
+                                style={{
+                                  padding: "4px 8px",
+                                  fontSize: "12px",
+                                  color: "#B45309",
+                                  fontWeight: 700,
+                                }}
+                                onClick={() => openDateRepairModal(inv)}
+                              >
+                                Correct Dates
+                              </button>
+                            )}
+
+                          {canManage &&
+                            inv.status === "Draft" &&
+                            inv.dueDate >= inv.issueDate && (
                             <button
                               type="button"
                               className="button button-quiet"
@@ -663,7 +827,8 @@ export default function Invoices({
 
                           {canManage &&
                             (inv.status === "Sent" ||
-                              inv.status === "Overdue") && (
+                              inv.status === "Overdue") &&
+                            inv.dueDate >= inv.issueDate && (
                               <button
                                 type="button"
                                 className="button button-quiet"
@@ -673,15 +838,10 @@ export default function Invoices({
                                   color: "#047857",
                                   fontWeight: 700,
                                 }}
-                                onClick={() =>
-                                  updateStatusMutation.mutate({
-                                    id: inv.id,
-                                    status: "Paid",
-                                  })
-                                }
-                                disabled={updateStatusMutation.isPending}
+                                onClick={() => openPaymentModal(inv)}
+                                disabled={recordPaymentMutation.isPending}
                               >
-                                <CheckCircle2 size={13} /> Mark Paid
+                                <CheckCircle2 size={13} /> Record Payment
                               </button>
                             )}
 
@@ -721,7 +881,10 @@ export default function Invoices({
         {showCreateModal && (
           <div
             className="auth-modal-overlay"
-            onClick={() => setShowCreateModal(false)}
+            onClick={() => {
+              resetCreateForm();
+              setShowCreateModal(false);
+            }}
           >
             <div
               className="auth-modal-card"
@@ -750,7 +913,10 @@ export default function Invoices({
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowCreateModal(false)}
+                  onClick={() => {
+              resetCreateForm();
+              setShowCreateModal(false);
+            }}
                   style={{
                     background: "transparent",
                     border: "none",
@@ -766,9 +932,18 @@ export default function Invoices({
                 onSubmit={e => {
                   e.preventDefault();
                   if (!createClientId) {
+                    setCreateFormError("Please select a client.");
                     toast.error("Please select a client.");
                     return;
                   }
+                  if (createIssueDate && createDueDate && createDueDate < createIssueDate) {
+                    setCreateFormError(
+                      "Due date must be on or after issue date."
+                    );
+                    toast.error("Due date must be on or after issue date.");
+                    return;
+                  }
+                  setCreateFormError(null);
                   createMutation.mutate({
                     clientId: createClientId,
                     projectId: createProjectId || null,
@@ -875,15 +1050,44 @@ export default function Invoices({
                     <input
                       type="date"
                       value={createDueDate}
-                      onChange={e => setCreateDueDate(e.target.value)}
+                      min={createIssueDate}
+                      onChange={e => {
+                        setCreateDueDate(e.target.value);
+                        setCreateFormError(null);
+                      }}
                       required
                       style={{
                         width: "100%",
                         padding: "8px 12px",
                         borderRadius: "8px",
-                        border: "1px solid #CBD5E1",
+                        border:
+                          createIssueDate &&
+                          createDueDate &&
+                          createDueDate < createIssueDate
+                            ? "1px solid #DC2626"
+                            : "1px solid #CBD5E1",
                       }}
                     />
+                    {((createIssueDate &&
+                      createDueDate &&
+                      createDueDate < createIssueDate) ||
+                      createFormError) && (
+                      <div
+                        role="alert"
+                        style={{
+                          marginTop: "6px",
+                          fontSize: "12px",
+                          fontWeight: 600,
+                          color: "#B91C1C",
+                        }}
+                      >
+                        {createIssueDate &&
+                        createDueDate &&
+                        createDueDate < createIssueDate
+                          ? "Due date must be on or after issue date."
+                          : createFormError}
+                      </div>
+                    )}
                   </div>
 
                   <div className="form-field">
@@ -1126,7 +1330,10 @@ export default function Invoices({
                   <button
                     type="button"
                     className="button button-quiet"
-                    onClick={() => setShowCreateModal(false)}
+                    onClick={() => {
+              resetCreateForm();
+              setShowCreateModal(false);
+            }}
                     disabled={createMutation.isPending}
                   >
                     Cancel
@@ -1841,6 +2048,519 @@ export default function Invoices({
                   please remit according to your enterprise MSA contract terms.
                 </div>
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* UQ-006: Immutable Record Payment Modal */}
+        {paymentInvoice && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="record-payment-title"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 80,
+              background: "rgba(15, 23, 42, 0.55)",
+              display: "grid",
+              placeItems: "center",
+              padding: "16px",
+            }}
+            onClick={() => setPaymentInvoice(null)}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: "460px",
+                background: "#FFFFFF",
+                borderRadius: "16px",
+                padding: "24px",
+                boxShadow: "0 24px 60px rgba(15, 23, 42, 0.25)",
+              }}
+              onClick={e => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: "16px",
+                }}
+              >
+                <div>
+                  <h3
+                    id="record-payment-title"
+                    style={{ margin: 0, fontSize: "17px", fontWeight: 800 }}
+                  >
+                    Record Payment · {paymentInvoice.invoiceNumber}
+                  </h3>
+                  <p style={{ margin: "2px 0 0", fontSize: "12px", color: "#64748B" }}>
+                    Immutable payment evidence required before marking Paid.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close payment modal"
+                  onClick={() => setPaymentInvoice(null)}
+                  style={{
+                    border: "none",
+                    background: "#F1F5F9",
+                    borderRadius: "8px",
+                    width: "30px",
+                    height: "30px",
+                    cursor: "pointer",
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
+
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#F8FAFC",
+                  border: "1px solid #E2E8F0",
+                  fontSize: "12px",
+                  color: "#334155",
+                  marginBottom: "12px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "4px",
+                }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span>Invoice Total</span>
+                  <strong>
+                    {paymentInvoice.total} {paymentInvoice.currency}
+                  </strong>
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between" }}>
+                  <span>Already Paid</span>
+                  <strong>
+                    {alreadyPaidAmount} {paymentInvoice.currency}
+                  </strong>
+                </div>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    color: "#047857",
+                    fontWeight: 700,
+                    borderTop: "1px solid #E2E8F0",
+                    paddingTop: "4px",
+                  }}
+                >
+                  <span>Outstanding Balance</span>
+                  <span>
+                    {outstandingBalance} {paymentInvoice.currency}
+                  </span>
+                </div>
+                {previousPayments.length > 0 && (
+                  <div style={{ marginTop: "6px", fontSize: "11px", color: "#64748B" }}>
+                    Previous payments:{" "}
+                    {previousPayments
+                      .map(
+                        p =>
+                          `${p.amount} ${p.currency} (${p.reference})`
+                      )
+                      .join(" · ")}
+                  </div>
+                )}
+              </div>
+
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  const amt = Number(payAmount);
+                  if (!Number.isFinite(amt) || amt <= 0) {
+                    setPayError("Enter a valid payment amount greater than zero.");
+                    return;
+                  }
+                  if (amt > outstandingBalance + 0.01) {
+                    setPayError(
+                      `Payment cannot exceed outstanding balance (${outstandingBalance} ${paymentInvoice.currency}).`
+                    );
+                    return;
+                  }
+                  if (!payReference.trim()) {
+                    setPayError("Transaction / reference number is required.");
+                    return;
+                  }
+                  if (
+                    previousPayments.some(
+                      p =>
+                        p.reference.toLowerCase() ===
+                        payReference.trim().toLowerCase()
+                    )
+                  ) {
+                    setPayError(
+                      `Reference "${payReference.trim()}" was already recorded for this invoice.`
+                    );
+                    return;
+                  }
+                  if (!payConfirmed) {
+                    setPayError("Confirm that payment has been verified before saving.");
+                    return;
+                  }
+                  setPayError(null);
+                  recordPaymentMutation.mutate({
+                    invoiceId: paymentInvoice.id,
+                    amount: amt,
+                    currency: paymentInvoice.currency,
+                    paymentDate: payDate,
+                    method: payMethod,
+                    reference: payReference.trim(),
+                    note: payNote.trim() || null,
+                  });
+                }}
+                style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+              >
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 110px", gap: "10px" }}>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Amount (max {outstandingBalance}) *
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      max={outstandingBalance || paymentInvoice.total}
+                      required
+                      value={payAmount}
+                      onChange={e => {
+                        setPayAmount(e.target.value);
+                        setPayError(null);
+                      }}
+                      style={{
+                        width: "100%",
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
+                    />
+                  </label>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Currency
+                    <input
+                      readOnly
+                      value={paymentInvoice.currency}
+                      style={{
+                        width: "100%",
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                        background: "#F1F5F9",
+                        fontWeight: 700,
+                      }}
+                    />
+                  </label>
+                </div>
+
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Payment Date *
+                    <input
+                      type="date"
+                      required
+                      value={payDate}
+                      onChange={e => setPayDate(e.target.value)}
+                      style={{
+                        width: "100%",
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
+                    />
+                  </label>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Method *
+                    <select
+                      value={payMethod}
+                      onChange={e =>
+                        setPayMethod(e.target.value as typeof payMethod)
+                      }
+                      style={{
+                        width: "100%",
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
+                    >
+                      <option value="bank_transfer">Bank Transfer</option>
+                      <option value="upi">UPI</option>
+                      <option value="razorpay">Razorpay</option>
+                      <option value="card">Card</option>
+                      <option value="cheque">Cheque</option>
+                      <option value="cash">Cash</option>
+                      <option value="other">Other</option>
+                    </select>
+                  </label>
+                </div>
+
+                <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                  Transaction / Reference Number *
+                  <input
+                    required
+                    value={payReference}
+                    onChange={e => {
+                      setPayReference(e.target.value);
+                      setPayError(null);
+                    }}
+                    placeholder="UTR / Wire / Razorpay ID"
+                    style={{
+                      width: "100%",
+                      marginTop: "4px",
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid #CBD5E1",
+                      fontFamily: "monospace",
+                    }}
+                  />
+                </label>
+
+                <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                  Notes (Optional)
+                  <textarea
+                    rows={2}
+                    value={payNote}
+                    onChange={e => setPayNote(e.target.value)}
+                    placeholder="Optional bank memo or verification notes"
+                    style={{
+                      width: "100%",
+                      marginTop: "4px",
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid #CBD5E1",
+                    }}
+                  />
+                </label>
+
+                <label
+                  style={{
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "8px",
+                    fontSize: "12px",
+                    color: "#334155",
+                    cursor: "pointer",
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={payConfirmed}
+                    onChange={e => {
+                      setPayConfirmed(e.target.checked);
+                      setPayError(null);
+                    }}
+                    style={{ marginTop: "2px" }}
+                  />
+                  <span>
+                    I confirm this payment of{" "}
+                    <strong>
+                      {payAmount || "0"} {paymentInvoice.currency}
+                    </strong>{" "}
+                    has been received and verified. Payment records are
+                    immutable.
+                  </span>
+                </label>
+
+                {payError && (
+                  <div
+                    role="alert"
+                    style={{
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      background: "#FEF2F2",
+                      border: "1px solid #FECACA",
+                      color: "#B91C1C",
+                      fontSize: "12px",
+                      fontWeight: 600,
+                    }}
+                  >
+                    {payError}
+                  </div>
+                )}
+
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "flex-end",
+                    gap: "8px",
+                    marginTop: "4px",
+                  }}
+                >
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => setPaymentInvoice(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="button button-primary"
+                    disabled={recordPaymentMutation.isPending}
+                  >
+                    {recordPaymentMutation.isPending
+                      ? "Recording…"
+                      : "Confirm Payment"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {/* Audited Legacy Invoice Date Correction Modal */}
+        {dateRepairInvoice && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="correct-dates-title"
+            style={{
+              position: "fixed",
+              inset: 0,
+              zIndex: 80,
+              background: "rgba(15, 23, 42, 0.55)",
+              display: "grid",
+              placeItems: "center",
+              padding: "16px",
+            }}
+            onClick={() => setDateRepairInvoice(null)}
+          >
+            <div
+              style={{
+                width: "100%",
+                maxWidth: "440px",
+                background: "#FFFFFF",
+                borderRadius: "16px",
+                padding: "24px",
+                boxShadow: "0 24px 60px rgba(15, 23, 42, 0.25)",
+              }}
+              onClick={e => e.stopPropagation()}
+            >
+              <h3
+                id="correct-dates-title"
+                style={{ margin: "0 0 6px", fontSize: "17px", fontWeight: 800 }}
+              >
+                Correct Invoice Dates · {dateRepairInvoice.invoiceNumber}
+              </h3>
+              <p style={{ margin: "0 0 14px", fontSize: "12px", color: "#64748B" }}>
+                Previous dates: <strong>{dateRepairInvoice.issueDate}</strong> →{" "}
+                <strong>{dateRepairInvoice.dueDate}</strong>. Both old and new
+                dates will be preserved in audit logs.
+              </p>
+              <form
+                onSubmit={e => {
+                  e.preventDefault();
+                  if (repairDueDate < repairIssueDate) {
+                    setRepairError("Due date must be on or after issue date.");
+                    return;
+                  }
+                  if (repairReason.trim().length < 5) {
+                    setRepairError("Enter an audit reason (min 5 characters).");
+                    return;
+                  }
+                  setRepairError(null);
+                  correctDatesMutation.mutate({
+                    invoiceId: dateRepairInvoice.id,
+                    issueDate: repairIssueDate,
+                    dueDate: repairDueDate,
+                    reason: repairReason.trim(),
+                  });
+                }}
+                style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+              >
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Issue Date *
+                    <input
+                      type="date"
+                      required
+                      value={repairIssueDate}
+                      onChange={e => {
+                        setRepairIssueDate(e.target.value);
+                        setRepairError(null);
+                      }}
+                      style={{
+                        width: "100%",
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
+                    />
+                  </label>
+                  <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                    Due Date *
+                    <input
+                      type="date"
+                      required
+                      min={repairIssueDate}
+                      value={repairDueDate}
+                      onChange={e => {
+                        setRepairDueDate(e.target.value);
+                        setRepairError(null);
+                      }}
+                      style={{
+                        width: "100%",
+                        marginTop: "4px",
+                        padding: "8px 10px",
+                        borderRadius: "8px",
+                        border: "1px solid #CBD5E1",
+                      }}
+                    />
+                  </label>
+                </div>
+                <label style={{ fontSize: "12px", fontWeight: 700 }}>
+                  Audit Reason *
+                  <textarea
+                    required
+                    minLength={5}
+                    rows={2}
+                    value={repairReason}
+                    onChange={e => {
+                      setRepairReason(e.target.value);
+                      setRepairError(null);
+                    }}
+                    placeholder="Why are these dates being corrected?"
+                    style={{
+                      width: "100%",
+                      marginTop: "4px",
+                      padding: "8px 10px",
+                      borderRadius: "8px",
+                      border: "1px solid #CBD5E1",
+                    }}
+                  />
+                </label>
+                {repairError && (
+                  <div role="alert" style={{ color: "#B91C1C", fontSize: "12px", fontWeight: 600 }}>
+                    {repairError}
+                  </div>
+                )}
+                <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+                  <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => setDateRepairInvoice(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="button button-primary"
+                    disabled={correctDatesMutation.isPending}
+                  >
+                    {correctDatesMutation.isPending
+                      ? "Saving…"
+                      : "Save Audited Dates"}
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         )}

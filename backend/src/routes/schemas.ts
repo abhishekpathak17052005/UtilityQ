@@ -169,7 +169,14 @@ export const invoiceStatus = z.enum([
   "Cancelled",
 ]);
 
-export const createInvoiceInput = z.object({
+const orderedInvoiceDates = <T extends { issueDate: string; dueDate: string }>(
+  schema: z.ZodType<T>
+) => schema.refine(value => value.dueDate >= value.issueDate, {
+  message: "Due date must be on or after issue date.",
+  path: ["dueDate"],
+});
+
+export const createInvoiceInput = orderedInvoiceDates(z.object({
   clientId: z.string().min(1),
   projectId: z.string().min(1).nullable().optional(),
   issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -189,9 +196,9 @@ export const createInvoiceInput = z.object({
   taxPercent: z.coerce.number().min(0).max(100).default(0),
   notes: z.string().trim().max(1000).nullable().optional(),
   paymentTerms: z.string().trim().max(100).nullable().optional(),
-});
+}));
 
-export const generateInvoiceInput = z.object({
+export const generateInvoiceInput = orderedInvoiceDates(z.object({
   clientId: z.string().min(1),
   projectId: z.string().min(1).nullable().optional(),
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -201,4 +208,4 @@ export const generateInvoiceInput = z.object({
   taxPercent: z.coerce.number().min(0).max(100).default(0),
   notes: z.string().trim().max(1000).nullable().optional(),
   paymentTerms: z.string().trim().max(100).nullable().optional(),
-});
+}));

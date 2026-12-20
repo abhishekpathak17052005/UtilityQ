@@ -22,7 +22,10 @@ function entitledProcedure(
     | "time.read"
     | "expenses.approve"
     | "invoices.read"
-    | "invoices.manage",
+    | "invoices.manage"
+    | "expenses.read"
+    | "expenses.write"
+    | "expenses.self",
   feature: PlanFeatureKey
 ) {
   return workspaceProcedure(permission, feature);
@@ -104,16 +107,58 @@ export const invoicesRouter = router({
     .mutation(({ ctx, input }) =>
       invoiceDb.updateInvoiceStatus(input.id, input.status, ctx.user)
     ),
+  correctDates: entitledProcedure("invoices.manage", "invoices")
+    .input(
+      z.object({
+        invoiceId: z.string().min(1),
+        issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        reason: z.string().trim().min(5).max(500),
+      })
+    )
+    .mutation(({ ctx, input }) => invoiceDb.correctInvoiceDates(input, ctx.user)),
   delete: entitledProcedure("invoices.manage", "invoices")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => invoiceDb.deleteInvoice(input.id, ctx.user)),
+  listPayments: entitledProcedure("invoices.read", "invoices")
+    .input(z.object({ invoiceId: z.string().min(1) }))
+    .query(({ ctx, input }) =>
+      invoiceDb.listInvoicePayments(input.invoiceId, ctx.user)
+    ),
+  recordPayment: entitledProcedure("invoices.manage", "invoices")
+    .input(
+      z.object({
+        invoiceId: z.string().min(1),
+        amount: z.coerce.number().positive("Amount must be greater than zero"),
+        currency,
+        paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        method: z.enum([
+          "bank_transfer",
+          "upi",
+          "razorpay",
+          "card",
+          "cheque",
+          "cash",
+          "other",
+        ]),
+        reference: z
+          .string()
+          .trim()
+          .min(2, "Transaction reference is required")
+          .max(120),
+        note: z.string().trim().max(500).optional().nullable(),
+      })
+    )
+    .mutation(({ ctx, input }) =>
+      invoiceDb.recordInvoicePayment(input, ctx.user)
+    ),
   metrics: entitledProcedure("invoices.read", "invoices").query(({ ctx }) =>
     invoiceDb.invoiceMetrics(ctx.user)
   ),
 });
 
 export const expensesRouter = router({
-  list: entitledProcedure("time.read", "expenses")
+  list: entitledProcedure("expenses.read", "expenses")
     .input(
       z
         .object({
@@ -137,18 +182,18 @@ export const expensesRouter = router({
         .default({ page: 1, pageSize: 50 })
     )
     .query(({ ctx, input }) => expenseDb.listExpenses(input, ctx.user)),
-  get: entitledProcedure("time.read", "expenses")
+  get: entitledProcedure("expenses.read", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => expenseDb.getExpense(input.id, ctx.user)),
-  create: entitledProcedure("time.read", "expenses")
+  create: entitledProcedure("expenses.self", "expenses")
     .input(expenseInput)
     .mutation(({ ctx, input }) => expenseDb.createExpense(input, ctx.user)),
-  update: entitledProcedure("time.read", "expenses")
+  update: entitledProcedure("expenses.self", "expenses")
     .input(z.object({ id: z.string().min(1), data: expenseInput }))
     .mutation(({ ctx, input }) =>
       expenseDb.updateExpense(input.id, input.data, ctx.user)
     ),
-  submit: entitledProcedure("time.read", "expenses")
+  submit: entitledProcedure("expenses.self", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => expenseDb.submitExpense(input.id, ctx.user)),
   approve: entitledProcedure("expenses.approve", "expenses")
@@ -159,10 +204,10 @@ export const expensesRouter = router({
     .mutation(({ ctx, input }) =>
       expenseDb.rejectExpense(input.id, input.reason, ctx.user)
     ),
-  delete: entitledProcedure("time.read", "expenses")
+  delete: entitledProcedure("expenses.self", "expenses")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => expenseDb.deleteExpense(input.id, ctx.user)),
-  metrics: entitledProcedure("time.read", "expenses").query(({ ctx }) =>
+  metrics: entitledProcedure("expenses.read", "expenses").query(({ ctx }) =>
     expenseDb.getExpenseMetrics(ctx.user)
   ),
 });

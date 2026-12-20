@@ -124,8 +124,7 @@ const workspaceNav: NavEntry[] = [
     label: "Invoices",
     href: "/invoices",
     icon: FileText,
-    permission: "clients.read",
-    disallowRoles: ["admin"],
+    permission: "invoices.read",
   },
   { label: "Alerts", href: "/alerts", icon: Bell, permission: "clients.read" },
   {
