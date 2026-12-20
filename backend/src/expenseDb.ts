@@ -195,13 +195,13 @@ export async function createExpense(input: ExpenseInput, actor: User) {
 
   if (!consultant)
     throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Consultant not found in your organization.",
+      code: "NOT_FOUND",
+      message: "Consultant not found.",
     });
   if (!client)
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Client not found." });
+    throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
   if (!project)
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Project not found." });
+    throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
   if (!project.clientId.equals(client._id)) {
     throw new TRPCError({
       code: "BAD_REQUEST",
@@ -295,9 +295,9 @@ export async function updateExpense(
     }),
   ]);
   if (!client)
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Client not found." });
+    throw new TRPCError({ code: "NOT_FOUND", message: "Client not found." });
   if (!project)
-    throw new TRPCError({ code: "BAD_REQUEST", message: "Project not found." });
+    throw new TRPCError({ code: "NOT_FOUND", message: "Project not found." });
   if (!project.clientId.equals(client._id)) {
     throw new TRPCError({
       code: "BAD_REQUEST",

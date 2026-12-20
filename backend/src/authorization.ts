@@ -20,6 +20,11 @@ export type Permission =
   | "time.write"
   | "time.submit"
   | "expenses.approve"
+  | "expenses.read"
+  | "expenses.write"
+  | "expenses.self"
+  | "invoices.read"
+  | "invoices.manage"
   | "billing.approve"
   | "metrics.utilization"
   | "metrics.financial"
@@ -38,6 +43,10 @@ const rolePermissions: Record<Role, readonly Permission[]> = {
     "time.write",
     "time.submit",
     "expenses.approve",
+    "expenses.read",
+    "expenses.write",
+    "invoices.read",
+    "invoices.manage",
     "billing.approve",
     "metrics.utilization",
     "metrics.financial",
@@ -62,6 +71,7 @@ const rolePermissions: Record<Role, readonly Permission[]> = {
     "time.write",
     "time.submit",
     "expenses.approve",
+    "expenses.read",
     "metrics.utilization",
   ],
   finance: [
@@ -72,11 +82,15 @@ const rolePermissions: Record<Role, readonly Permission[]> = {
     "projects.manage",
     "time.read",
     "expenses.approve",
+    "expenses.read",
+    "expenses.write",
     "billing.approve",
     "metrics.utilization",
     "metrics.financial",
+    "invoices.read",
+    "invoices.manage",
   ],
-  consultant: ["consultants.read", "time.read", "metrics.utilization"],
+  consultant: ["consultants.read", "time.read", "expenses.read", "expenses.self", "metrics.utilization"],
   user: [],
 };
 
