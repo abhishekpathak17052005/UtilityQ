@@ -13,6 +13,11 @@ import {
 } from "./keepAlive";
 import { sweepAllTrialExpirationNotifications } from "./subscriptionDb";
 import { recordErrorLog } from "./telemetryDb";
+import {
+  createTieredRateLimiter,
+  rejectDangerousPayloadKeys,
+  securityHeaders,
+} from "./securityMiddleware";
 
 const port = Number(process.env.PORT || "5000");
 const hostname = "0.0.0.0";
@@ -40,7 +45,9 @@ async function start() {
   const app = express();
   const server = createServer(app);
 
+  app.disable("x-powered-by");
   app.set("trust proxy", 1);
+  app.use(securityHeaders(isProduction));
 
   // CORS middleware with trusted origin restrictions
   const allowedOrigins = process.env.CORS_ALLOWED_ORIGINS
@@ -106,6 +113,8 @@ async function start() {
 
   app.use(express.json({ limit: "2mb" }));
   app.use(express.urlencoded({ limit: "2mb", extended: true }));
+  app.use(rejectDangerousPayloadKeys);
+  app.use(createTieredRateLimiter());
 
   app.get("/", (_req, res) =>
     res.json({
@@ -214,13 +223,6 @@ async function start() {
       ensureConfiguredSuperadmin().catch(err => {
         console.warn("[UtilityQ] Superadmin startup provisioning failed:", err);
       });
-      sweepAllTrialExpirationNotifications().catch(() => undefined);
-      setInterval(
-        () => {
-          sweepAllTrialExpirationNotifications().catch(() => undefined);
-        },
-        6 * 60 * 60 * 1000
-      ).unref();
       sweepAllTrialExpirationNotifications().catch(() => undefined);
       setInterval(
         () => {
