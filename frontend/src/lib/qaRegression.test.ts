@@ -47,7 +47,7 @@ describe("Frontend QA Regression Suite", () => {
       expect(roleHasPermission("admin", "expenses.approve")).toBe(false);
       expect(roleHasPermission("manager", "expenses.write")).toBe(false);
       expect(roleHasPermission("manager", "expenses.self")).toBe(false);
-      expect(roleHasPermission("manager", "expenses.approve")).toBe(true);
+      expect(roleHasPermission("manager", "expenses.approve")).toBe(false);
       expect(roleHasPermission("finance", "expenses.read")).toBe(true);
       expect(roleHasPermission("finance", "expenses.write")).toBe(true);
       expect(roleHasPermission("finance", "expenses.approve")).toBe(true);

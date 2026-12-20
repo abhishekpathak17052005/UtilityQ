@@ -87,7 +87,7 @@ describe("UQ-003/UQ-004: Finance Currency Repair Workflow", () => {
       skills: [],
       createdAt: now,
       updatedAt: now,
-    } as ConsultantDocument);
+    } as unknown as ConsultantDocument);
 
     await collection<ClientDocument>(db, "clients").insertOne({
       _id: clientId,
