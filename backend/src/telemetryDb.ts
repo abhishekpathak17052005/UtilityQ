@@ -9,12 +9,40 @@ import {
 } from "./mongo";
 import type { MongoSubscriptionPayment } from "./subscriptionDb";
 
+export type IntegrationState =
+  | "not_configured"
+  | "configured"
+  | "verification_pending"
+  | "connected"
+  | "error";
+
+export interface Ga4CheckResult {
+  state: IntegrationState;
+  message: string;
+  checkedAt: Date;
+  dataApiConfigured: boolean;
+}
+
+export interface GscCheckResult {
+  state: IntegrationState;
+  message: string;
+  checkedAt: Date;
+  homepageStatus: number | null;
+  metaTagFound: boolean;
+  sitemapOk: boolean;
+  robotsOk: boolean;
+}
+
 export interface PlatformAnalyticsConfigDoc {
   _id: string;
   ga4MeasurementId: string;
   ga4PropertyId: string;
+  gtmContainerId?: string;
   gscVerificationToken: string;
   gscSiteUrl: string;
+  ga4LastCheck?: Ga4CheckResult | null;
+  gscLastCheck?: GscCheckResult | null;
+  lastVerifiedAt?: Date | null;
   updatedAt: Date;
 }
 
@@ -61,6 +89,15 @@ export interface CustomerFeedbackDoc {
 const CONFIG_DOC_ID = "analytics_config";
 const SERVER_STARTED_AT = new Date();
 
+export const DEFAULT_PRODUCTION_SITE_URL = "https://utilityq.cv";
+export const DEFAULT_GA4_MEASUREMENT_ID = "G-VZ4875PS6N";
+export const DEFAULT_GA4_PROPERTY_ID = "571070046";
+export const DEFAULT_GTM_CONTAINER_ID = "GTM-5JMQDPS6";
+
+const GA4_ID_REGEX = /^G-[A-Z0-9]+$/i;
+const GA4_PROPERTY_REGEX = /^\d{6,15}$/;
+const GTM_ID_REGEX = /^GTM-[A-Z0-9]+$/i;
+
 function utcDateKey(date = new Date()): string {
   return date.toISOString().slice(0, 10);
 }
@@ -74,6 +111,121 @@ function buildDateKeys(days: number, now = new Date()): string[] {
   return keys;
 }
 
+function normalizeSiteUrl(raw: string | undefined | null): string {
+  const trimmed = (raw || "").trim().replace(/\/+$/, "");
+  if (!trimmed) return "";
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return "";
+    }
+    return parsed.origin;
+  } catch {
+    return "";
+  }
+}
+
+function isLocalUrl(url: string): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return /^(localhost|127\.0\.0\.1|\[::1\]|0\.0\.0\.0)$/i.test(host);
+  } catch {
+    return false;
+  }
+}
+
+function resolveCanonicalSiteUrl(dbValue?: string | null): string {
+  const envUrl = normalizeSiteUrl(
+    process.env.SITE_URL ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      process.env.CANONICAL_APP_URL ||
+      ""
+  );
+  const storedUrl = normalizeSiteUrl(dbValue);
+  if (storedUrl && !isLocalUrl(storedUrl)) return storedUrl;
+  if (envUrl && !isLocalUrl(envUrl)) return envUrl;
+  return DEFAULT_PRODUCTION_SITE_URL;
+}
+
+function hasGa4DataApiCredentials(): boolean {
+  return Boolean(
+    process.env.GA4_SERVICE_ACCOUNT_JSON?.trim() ||
+      process.env.GOOGLE_APPLICATION_CREDENTIALS?.trim()
+  );
+}
+
+function deriveGa4Status(config: {
+  ga4MeasurementId: string;
+  ga4PropertyId: string;
+  gtmContainerId: string;
+  ga4LastCheck?: Ga4CheckResult | null;
+}): { state: IntegrationState; message: string; dataApiConfigured: boolean } {
+  const dataApiConfigured = hasGa4DataApiCredentials();
+  const hasMeasurement = Boolean(config.ga4MeasurementId);
+  const hasProperty = Boolean(config.ga4PropertyId);
+
+  if (!hasMeasurement && !hasProperty) {
+    return {
+      state: "not_configured",
+      message: "Enter your GA4 Measurement ID and Property ID.",
+      dataApiConfigured,
+    };
+  }
+  if (!GA4_ID_REGEX.test(config.ga4MeasurementId)) {
+    return {
+      state: "error",
+      message: "Invalid GA4 Measurement ID format (expected G-XXXXXXXXXX).",
+      dataApiConfigured,
+    };
+  }
+  if (hasProperty && !GA4_PROPERTY_REGEX.test(config.ga4PropertyId)) {
+    return {
+      state: "error",
+      message: "Invalid GA4 Property ID format (expected numeric digits).",
+      dataApiConfigured,
+    };
+  }
+  if (config.ga4LastCheck) {
+    return {
+      state: config.ga4LastCheck.state,
+      message: config.ga4LastCheck.message,
+      dataApiConfigured,
+    };
+  }
+  return {
+    state: "configured",
+    message: dataApiConfigured
+      ? "IDs saved. Run Test Connection to verify GA4 Data API access."
+      : `Configured for GTM (${config.gtmContainerId}). Private GA4 Data API reporting requires GA4_SERVICE_ACCOUNT_JSON on the backend.`,
+    dataApiConfigured,
+  };
+}
+
+function deriveGscStatus(config: {
+  gscVerificationToken: string;
+  gscSiteUrl: string;
+  gscLastCheck?: GscCheckResult | null;
+}): { state: IntegrationState; message: string } {
+  if (!config.gscVerificationToken) {
+    return {
+      state: "not_configured",
+      message:
+        "Add the HTML verification meta token from Google Search Console.",
+    };
+  }
+  if (config.gscLastCheck) {
+    return {
+      state: config.gscLastCheck.state,
+      message: config.gscLastCheck.message,
+    };
+  }
+  return {
+    state: "verification_pending",
+    message:
+      "Token saved. Deploy if needed and click Test Connection to verify it appears in the live homepage HTML.",
+  };
+}
+
 export async function getPlatformAnalyticsConfig() {
   const db = await requireMongoDb();
   const doc = await collection<PlatformAnalyticsConfigDoc>(
@@ -81,19 +233,52 @@ export async function getPlatformAnalyticsConfig() {
     "platformSettings"
   ).findOne({ _id: CONFIG_DOC_ID });
 
+  const ga4MeasurementId =
+    doc?.ga4MeasurementId ||
+    process.env.GA4_MEASUREMENT_ID ||
+    process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ||
+    DEFAULT_GA4_MEASUREMENT_ID;
+  const ga4PropertyId =
+    doc?.ga4PropertyId ||
+    process.env.GA4_PROPERTY_ID ||
+    DEFAULT_GA4_PROPERTY_ID;
+  const gtmContainerId =
+    doc?.gtmContainerId ||
+    process.env.GTM_CONTAINER_ID ||
+    process.env.NEXT_PUBLIC_GTM_ID ||
+    DEFAULT_GTM_CONTAINER_ID;
+  const gscVerificationToken =
+    doc?.gscVerificationToken ||
+    process.env.GSC_VERIFICATION_TOKEN ||
+    process.env.NEXT_PUBLIC_GSC_VERIFICATION ||
+    "";
+  const gscSiteUrl = resolveCanonicalSiteUrl(doc?.gscSiteUrl);
+
+  const ga4Status = deriveGa4Status({
+    ga4MeasurementId,
+    ga4PropertyId,
+    gtmContainerId,
+    ga4LastCheck: doc?.ga4LastCheck ?? null,
+  });
+  const gscStatus = deriveGscStatus({
+    gscVerificationToken,
+    gscSiteUrl,
+    gscLastCheck: doc?.gscLastCheck ?? null,
+  });
+
   return {
-    ga4MeasurementId:
-      doc?.ga4MeasurementId ||
-      process.env.GA4_MEASUREMENT_ID ||
-      process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ||
-      "",
-    ga4PropertyId: doc?.ga4PropertyId || process.env.GA4_PROPERTY_ID || "",
-    gscVerificationToken:
-      doc?.gscVerificationToken ||
-      process.env.GSC_VERIFICATION_TOKEN ||
-      process.env.NEXT_PUBLIC_GSC_VERIFICATION ||
-      "",
-    gscSiteUrl: doc?.gscSiteUrl || process.env.APP_URL || "",
+    ga4MeasurementId,
+    ga4PropertyId,
+    gtmContainerId,
+    gscVerificationToken,
+    gscSiteUrl,
+    sitemapUrl: `${gscSiteUrl}/sitemap.xml`,
+    robotsUrl: `${gscSiteUrl}/robots.txt`,
+    ga4Status,
+    gscStatus,
+    ga4LastCheck: doc?.ga4LastCheck ?? null,
+    gscLastCheck: doc?.gscLastCheck ?? null,
+    lastVerifiedAt: doc?.lastVerifiedAt ?? null,
     updatedAt: doc?.updatedAt ?? null,
   };
 }
@@ -101,11 +286,19 @@ export async function getPlatformAnalyticsConfig() {
 export async function updatePlatformAnalyticsConfig(input: {
   ga4MeasurementId: string;
   ga4PropertyId: string;
+  gtmContainerId?: string;
   gscVerificationToken: string;
   gscSiteUrl: string;
 }) {
   const db = await requireMongoDb();
   const now = new Date();
+  const cleanMeasurementId = input.ga4MeasurementId.trim();
+  const cleanPropertyId = input.ga4PropertyId.trim();
+  const cleanGtmId =
+    (input.gtmContainerId || "").trim() || DEFAULT_GTM_CONTAINER_ID;
+  const cleanToken = input.gscVerificationToken.trim();
+  const cleanSiteUrl = resolveCanonicalSiteUrl(input.gscSiteUrl);
+
   await collection<PlatformAnalyticsConfigDoc>(
     db,
     "platformSettings"
@@ -113,15 +306,224 @@ export async function updatePlatformAnalyticsConfig(input: {
     { _id: CONFIG_DOC_ID },
     {
       $set: {
-        ga4MeasurementId: input.ga4MeasurementId.trim(),
-        ga4PropertyId: input.ga4PropertyId.trim(),
-        gscVerificationToken: input.gscVerificationToken.trim(),
-        gscSiteUrl: input.gscSiteUrl.trim(),
+        ga4MeasurementId: cleanMeasurementId,
+        ga4PropertyId: cleanPropertyId,
+        gtmContainerId: cleanGtmId,
+        gscVerificationToken: cleanToken,
+        gscSiteUrl: cleanSiteUrl,
+        // Reset cached verification state whenever config changes
+        ga4LastCheck: null,
+        gscLastCheck: null,
         updatedAt: now,
       },
     },
     { upsert: true }
   );
+  return getPlatformAnalyticsConfig();
+}
+
+async function fetchWithTimeout(url: string, timeoutMs = 6000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "UtilityQ-Platform-Verifier/1.0",
+        Accept: "text/html,application/xml,text/plain,*/*",
+      },
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function testPlatformIntegrations() {
+  const db = await requireMongoDb();
+  const cfg = await getPlatformAnalyticsConfig();
+  const now = new Date();
+
+  // 1. Evaluate GA4 / GTM configuration honestly (do NOT fake private API connectivity)
+  const dataApiConfigured = hasGa4DataApiCredentials();
+  let ga4LastCheck: Ga4CheckResult;
+  if (!cfg.ga4MeasurementId && !cfg.ga4PropertyId) {
+    ga4LastCheck = {
+      state: "not_configured",
+      message: "GA4 Measurement ID and Property ID are not configured.",
+      checkedAt: now,
+      dataApiConfigured,
+    };
+  } else if (!GA4_ID_REGEX.test(cfg.ga4MeasurementId)) {
+    ga4LastCheck = {
+      state: "error",
+      message: `Invalid GA4 Measurement ID "${cfg.ga4MeasurementId}". Expected format G-XXXXXXXXXX.`,
+      checkedAt: now,
+      dataApiConfigured,
+    };
+  } else if (
+    cfg.ga4PropertyId &&
+    !GA4_PROPERTY_REGEX.test(cfg.ga4PropertyId)
+  ) {
+    ga4LastCheck = {
+      state: "error",
+      message: `Invalid GA4 Property ID "${cfg.ga4PropertyId}". Expected numeric digits.`,
+      checkedAt: now,
+      dataApiConfigured,
+    };
+  } else if (!GTM_ID_REGEX.test(cfg.gtmContainerId)) {
+    ga4LastCheck = {
+      state: "error",
+      message: `Invalid GTM Container ID "${cfg.gtmContainerId}". Expected format GTM-XXXXXXX.`,
+      checkedAt: now,
+      dataApiConfigured,
+    };
+  } else if (!dataApiConfigured) {
+    ga4LastCheck = {
+      state: "configured",
+      message: `GA4 (${cfg.ga4MeasurementId} / Property ${cfg.ga4PropertyId}) is validly configured for GTM (${cfg.gtmContainerId}). Private GA4 Data API reporting is not connected because GA4_SERVICE_ACCOUNT_JSON is not set on the backend.`,
+      checkedAt: now,
+      dataApiConfigured: false,
+    };
+  } else {
+    ga4LastCheck = {
+      state: "verification_pending",
+      message:
+        "GA4 Data API credentials are present, but live OAuth2 report verification is not yet executed by this environment.",
+      checkedAt: now,
+      dataApiConfigured: true,
+    };
+  }
+
+  // 2. Test live Google Search Console endpoints (homepage meta tag, sitemap.xml, robots.txt)
+  let homepageStatus: number | null = null;
+  let metaTagFound = false;
+  let sitemapOk = false;
+  let robotsOk = false;
+  const gscIssues: string[] = [];
+
+  try {
+    const homeRes = await fetchWithTimeout(`${cfg.gscSiteUrl}/`);
+    homepageStatus = homeRes.status;
+    if (homeRes.ok) {
+      const html = await homeRes.text();
+      if (cfg.gscVerificationToken) {
+        const escaped = cfg.gscVerificationToken.replace(
+          /[.*+?^${}()|[\]\\]/g,
+          "\\$&"
+        );
+        const metaRegex = new RegExp(
+          `<meta[^>]*name=["']google-site-verification["'][^>]*content=["']${escaped}["']|<meta[^>]*content=["']${escaped}["'][^>]*name=["']google-site-verification["']`,
+          "i"
+        );
+        metaTagFound = metaRegex.test(html);
+        if (!metaTagFound) {
+          gscIssues.push(
+            "Verification meta tag not found in live homepage HTML yet."
+          );
+        }
+      }
+      if (
+        ga4LastCheck.state === "configured" &&
+        html.includes(`googletagmanager.com/gtm.js?id=${cfg.gtmContainerId}`)
+      ) {
+        ga4LastCheck = {
+          ...ga4LastCheck,
+          message: `Verified GTM container (${cfg.gtmContainerId}) in live ${cfg.gscSiteUrl} HTML. Private GA4 Data API reports still require GA4_SERVICE_ACCOUNT_JSON.`,
+        };
+      }
+    } else {
+      gscIssues.push(`Homepage returned HTTP ${homeRes.status}.`);
+    }
+  } catch (err) {
+    gscIssues.push(
+      `Could not reach ${cfg.gscSiteUrl}/: ${err instanceof Error ? err.message : "network error"}.`
+    );
+  }
+
+  try {
+    const sitemapRes = await fetchWithTimeout(cfg.sitemapUrl);
+    if (sitemapRes.ok) {
+      const xml = await sitemapRes.text();
+      sitemapOk = /<urlset/i.test(xml);
+      if (!sitemapOk) {
+        gscIssues.push("sitemap.xml returned non-XML or invalid content.");
+      }
+    } else {
+      gscIssues.push(`sitemap.xml returned HTTP ${sitemapRes.status}.`);
+    }
+  } catch {
+    gscIssues.push(`Could not reach ${cfg.sitemapUrl}.`);
+  }
+
+  try {
+    const robotsRes = await fetchWithTimeout(cfg.robotsUrl);
+    if (robotsRes.ok) {
+      const txt = await robotsRes.text();
+      robotsOk = /user-agent/i.test(txt);
+      if (!robotsOk) {
+        gscIssues.push("robots.txt returned unexpected content.");
+      }
+    } else {
+      gscIssues.push(`robots.txt returned HTTP ${robotsRes.status}.`);
+    }
+  } catch {
+    gscIssues.push(`Could not reach ${cfg.robotsUrl}.`);
+  }
+
+  let gscState: IntegrationState;
+  let gscMessage: string;
+  if (!cfg.gscVerificationToken) {
+    gscState = "not_configured";
+    gscMessage =
+      gscIssues.length > 0
+        ? `No verification token set. Checks: ${gscIssues.join(" ")}`
+        : "No verification token set. sitemap.xml and robots.txt are reachable.";
+  } else if (homepageStatus === null || homepageStatus >= 400) {
+    gscState = "error";
+    gscMessage = gscIssues.join(" ") || "Failed to reach production site.";
+  } else if (metaTagFound && sitemapOk && robotsOk) {
+    gscState = "connected";
+    gscMessage = `Verification meta tag found on ${cfg.gscSiteUrl}. sitemap.xml and robots.txt are live.`;
+  } else {
+    gscState = "verification_pending";
+    gscMessage =
+      gscIssues.join(" ") ||
+      "Token configured; waiting for live verification.";
+  }
+
+  const gscLastCheck: GscCheckResult = {
+    state: gscState,
+    message: gscMessage,
+    checkedAt: now,
+    homepageStatus,
+    metaTagFound,
+    sitemapOk,
+    robotsOk,
+  };
+
+  await collection<PlatformAnalyticsConfigDoc>(
+    db,
+    "platformSettings"
+  ).updateOne(
+    { _id: CONFIG_DOC_ID },
+    {
+      $set: {
+        ga4MeasurementId: cfg.ga4MeasurementId,
+        ga4PropertyId: cfg.ga4PropertyId,
+        gtmContainerId: cfg.gtmContainerId,
+        gscVerificationToken: cfg.gscVerificationToken,
+        gscSiteUrl: cfg.gscSiteUrl,
+        ga4LastCheck,
+        gscLastCheck,
+        lastVerifiedAt: now,
+        updatedAt: cfg.updatedAt ?? now,
+      },
+    },
+    { upsert: true }
+  );
+
   return getPlatformAnalyticsConfig();
 }
 
@@ -270,8 +672,11 @@ export async function getPlatformTelemetryDashboard(days = 14) {
     usersByRoleAgg,
     recentUsers,
     totalOrgs,
-    paidOrgsCount,
-    paidPayments,
+    activeSubscriptionOrgs,
+    paymentTotalsAgg,
+    planBreakdownAgg,
+    verifiedPaidOrgIds,
+    paidPaymentsRecent,
     trafficAgg,
     topPagesAgg,
     totalPageViewsAllTime,
@@ -317,10 +722,45 @@ export async function getPlatformTelemetryDashboard(days = 14) {
     collection<MongoOrganization>(db, "organizations").countDocuments({
       "subscription.status": "active",
     }),
+    // Aggregate ALL verified paid transactions (never truncated by .limit)
+    collection<MongoSubscriptionPayment>(db, "subscriptionPayments")
+      .aggregate<{
+        _id: null;
+        count: number;
+        totalPaise: number;
+        gstPaise: number;
+      }>([
+        { $match: { status: "paid" } },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            totalPaise: { $sum: "$totalPaise" },
+            gstPaise: { $sum: "$gstPaise" },
+          },
+        },
+      ])
+      .toArray(),
+    collection<MongoSubscriptionPayment>(db, "subscriptionPayments")
+      .aggregate<{ _id: string; count: number; totalPaise: number }>([
+        { $match: { status: "paid" } },
+        {
+          $group: {
+            _id: "$planId",
+            count: { $sum: 1 },
+            totalPaise: { $sum: "$totalPaise" },
+          },
+        },
+      ])
+      .toArray(),
+    collection<MongoSubscriptionPayment>(db, "subscriptionPayments").distinct(
+      "organizationId",
+      { status: "paid" }
+    ),
     collection<MongoSubscriptionPayment>(db, "subscriptionPayments")
       .find({ status: "paid" })
       .sort({ paidAt: -1, createdAt: -1 })
-      .limit(100)
+      .limit(50)
       .toArray(),
     collection<AnalyticsEventDoc>(db, "analyticsEvents")
       .aggregate<{
@@ -402,31 +842,42 @@ export async function getPlatformTelemetryDashboard(days = 14) {
   );
   const convByDay = new Map<string, { count: number; revenueInr: number }>();
 
-  let totalRevenueInr = 0;
-  let totalGstInr = 0;
-  const planBreakdown: Record<string, { count: number; revenueInr: number }> = {
-    starter: { count: 0, revenueInr: 0 },
-    growth: { count: 0, revenueInr: 0 },
-    enterprise: { count: 0, revenueInr: 0 },
-  };
-
-  for (const p of paidPayments) {
+  for (const p of paidPaymentsRecent) {
     const totalInr = Number((p.totalPaise / 100).toFixed(2));
-    const gstInr = Number((p.gstPaise / 100).toFixed(2));
-    totalRevenueInr += totalInr;
-    totalGstInr += gstInr;
-    if (planBreakdown[p.planId]) {
-      planBreakdown[p.planId].count += 1;
-      planBreakdown[p.planId].revenueInr = Number(
-        (planBreakdown[p.planId].revenueInr + totalInr).toFixed(2)
-      );
-    }
     const dayKey = utcDateKey(p.paidAt ?? p.createdAt);
     const prev = convByDay.get(dayKey) ?? { count: 0, revenueInr: 0 };
     convByDay.set(dayKey, {
       count: prev.count + 1,
       revenueInr: Number((prev.revenueInr + totalInr).toFixed(2)),
     });
+  }
+
+  const paymentTotals = paymentTotalsAgg[0] ?? {
+    count: 0,
+    totalPaise: 0,
+    gstPaise: 0,
+  };
+  const totalRevenueInr = Number((paymentTotals.totalPaise / 100).toFixed(2));
+  const totalGstInr = Number((paymentTotals.gstPaise / 100).toFixed(2));
+  const paidTransactions = paymentTotals.count;
+  const paidOrganizations = verifiedPaidOrgIds.length;
+  const legacyActiveOrgsWithoutPayment = Math.max(
+    0,
+    activeSubscriptionOrgs - paidOrganizations
+  );
+
+  const planMap: Record<string, { count: number; revenueInr: number }> = {
+    starter: { count: 0, revenueInr: 0 },
+    growth: { count: 0, revenueInr: 0 },
+    enterprise: { count: 0, revenueInr: 0 },
+  };
+  for (const row of planBreakdownAgg) {
+    if (planMap[row._id]) {
+      planMap[row._id] = {
+        count: row.count,
+        revenueInr: Number((row.totalPaise / 100).toFixed(2)),
+      };
+    }
   }
 
   const dailyAcquisition = dateKeys.map(date => {
@@ -452,9 +903,10 @@ export async function getPlatformTelemetryDashboard(days = 14) {
     windowVisitorsCount > 0
       ? Number(((newUsers7d / windowVisitorsCount) * 100).toFixed(1))
       : 0;
+  // Strictly measure conversion against VERIFIED paid organizations, not legacy active orgs
   const signupToPaidRate =
     totalUsers > 0
-      ? Number(((paidOrgsCount / totalUsers) * 100).toFixed(1))
+      ? Number(((paidOrganizations / totalUsers) * 100).toFixed(1))
       : 0;
 
   const feedbackCount = feedbackAll.length;
@@ -475,6 +927,7 @@ export async function getPlatformTelemetryDashboard(days = 14) {
   return {
     config,
     traffic: {
+      source: "mongodb:analyticsEvents",
       totalPageViewsAllTime,
       windowPageViews,
       uniqueVisitorsWindow: windowVisitorsCount,
@@ -487,6 +940,7 @@ export async function getPlatformTelemetryDashboard(days = 14) {
       })),
     },
     registrations: {
+      source: "mongodb:users",
       totalUsers,
       newUsersToday,
       newUsers7d,
@@ -501,19 +955,22 @@ export async function getPlatformTelemetryDashboard(days = 14) {
       })),
     },
     conversions: {
+      source: "mongodb:subscriptionPayments (status=paid)",
       totalOrganizations: totalOrgs,
-      paidOrganizations: paidOrgsCount,
-      paidTransactions: paidPayments.length,
-      totalRevenueInr: Number(totalRevenueInr.toFixed(2)),
-      totalGstInr: Number(totalGstInr.toFixed(2)),
+      activeSubscriptionOrgs,
+      legacyActiveOrgsWithoutPayment,
+      paidOrganizations,
+      paidTransactions,
+      totalRevenueInr,
+      totalGstInr,
       visitorToSignupRate,
       signupToPaidRate,
-      planBreakdown: Object.entries(planBreakdown).map(([planId, stats]) => ({
+      planBreakdown: Object.entries(planMap).map(([planId, stats]) => ({
         planId,
         count: stats.count,
         revenueInr: stats.revenueInr,
       })),
-      recentPayments: paidPayments.slice(0, 20).map(p => ({
+      recentPayments: paidPaymentsRecent.slice(0, 20).map(p => ({
         id: p._id.toHexString(),
         planId: p.planId,
         billingCycle: p.billingCycle,
@@ -526,6 +983,7 @@ export async function getPlatformTelemetryDashboard(days = 14) {
       })),
     },
     reliability: {
+      source: "node:process + mongodb:errorLogs",
       serverStartedAt: SERVER_STARTED_AT,
       uptimeSeconds,
       memoryRssMb: Math.round(mem.rss / (1024 * 1024)),
@@ -546,6 +1004,7 @@ export async function getPlatformTelemetryDashboard(days = 14) {
     },
     dailyAcquisition,
     feedback: {
+      source: "mongodb:customerFeedback",
       total: feedbackCount,
       openCount: openFeedbackCount,
       averageRating: avgFeedbackRating,

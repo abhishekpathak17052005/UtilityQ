@@ -25,9 +25,21 @@ services:
       - key: CORS_ALLOWED_ORIGINS
         value: "https://utilityq-backend-zvzh.onrender.com,https://nexcore-frontend.onrender.com,https://nexcore-backend-z808.onrender.com,http://localhost:3000,http://localhost:5000"
       - key: FRONTEND_URL
-        value: "https://nexcore-frontend.onrender.com"
+        value: "https://utilityq.cv"
       - key: APP_URL
-        value: "https://nexcore-frontend.onrender.com"
+        value: "https://utilityq.cv"
+      - key: SITE_URL
+        value: "https://utilityq.cv"
+      - key: GA4_MEASUREMENT_ID
+        value: "G-VZ4875PS6N"
+      - key: GA4_PROPERTY_ID
+        value: "571070046"
+      - key: GTM_CONTAINER_ID
+        value: "GTM-5JMQDPS6"
+      - key: GSC_VERIFICATION_TOKEN
+        sync: false
+      - key: GA4_SERVICE_ACCOUNT_JSON
+        sync: false
       - key: AUTH_EMAIL_FROM
         value: "NEXCORE <onboarding@resend.dev>"
       - key: RESEND_API_KEY
@@ -62,6 +74,8 @@ services:
         value: "https://utilityq-backend-zvzh.onrender.com"
       - key: NEXT_PUBLIC_BACKEND_URL
         value: "https://utilityq-backend-zvzh.onrender.com"
+      - key: NEXT_PUBLIC_SITE_URL
+        value: "https://utilityq.cv"
       - key: NEXT_PUBLIC_GTM_ID
         value: "GTM-5JMQDPS6"
       - key: NEXT_PUBLIC_ENABLE_ANALYTICS

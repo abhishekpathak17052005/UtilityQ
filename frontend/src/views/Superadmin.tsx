@@ -53,6 +53,32 @@ type SuperadminTab =
   | "integrations"
   | "feedback";
 
+type IntegrationState =
+  | "not_configured"
+  | "configured"
+  | "verification_pending"
+  | "connected"
+  | "error";
+
+const INTEGRATION_STATE_META: Record<
+  IntegrationState,
+  { label: string; tone: "success" | "warning" | "danger" | "neutral"; dot: string }
+> = {
+  not_configured: { label: "Not configured", tone: "neutral", dot: "is-warn" },
+  configured: { label: "Configured", tone: "neutral", dot: "is-warn" },
+  verification_pending: {
+    label: "Verification pending",
+    tone: "warning",
+    dot: "is-warn",
+  },
+  connected: { label: "Connected", tone: "success", dot: "is-ok" },
+  error: { label: "Error", tone: "danger", dot: "is-err" },
+};
+
+const DEFAULT_CANONICAL_SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || "https://utilityq.cv"
+).replace(/\/+$/, "");
+
 function formatInr(amount: number): string {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -222,8 +248,9 @@ export default function Superadmin({
   // GA4 & Search Console form state
   const [ga4MeasurementId, setGa4MeasurementId] = useState("");
   const [ga4PropertyId, setGa4PropertyId] = useState("");
+  const [gtmContainerId, setGtmContainerId] = useState("GTM-5JMQDPS6");
   const [gscVerificationToken, setGscVerificationToken] = useState("");
-  const [gscSiteUrl, setGscSiteUrl] = useState("");
+  const [gscSiteUrl, setGscSiteUrl] = useState(DEFAULT_CANONICAL_SITE_URL);
   const [configLoaded, setConfigLoaded] = useState(false);
 
   const dashboardQuery = trpc.platform.telemetryDashboard.useQuery(
@@ -237,6 +264,7 @@ export default function Superadmin({
     if (data?.config && !configLoaded) {
       setGa4MeasurementId(data.config.ga4MeasurementId);
       setGa4PropertyId(data.config.ga4PropertyId);
+      setGtmContainerId(data.config.gtmContainerId);
       setGscVerificationToken(data.config.gscVerificationToken);
       setGscSiteUrl(data.config.gscSiteUrl);
       setConfigLoaded(true);
@@ -244,8 +272,15 @@ export default function Superadmin({
   }, [data?.config, configLoaded]);
 
   const updateConfigMutation = trpc.platform.updateAnalyticsConfig.useMutation({
-    onSuccess: async () => {
-      toast.success("GA4 & Google Search Console settings saved.");
+    onSuccess: async updated => {
+      setGa4MeasurementId(updated.ga4MeasurementId);
+      setGa4PropertyId(updated.ga4PropertyId);
+      setGtmContainerId(updated.gtmContainerId);
+      setGscVerificationToken(updated.gscVerificationToken);
+      setGscSiteUrl(updated.gscSiteUrl);
+      toast.success(
+        "Integration settings saved to database. Run Test Connection to verify live status."
+      );
       await Promise.all([
         utils.platform.telemetryDashboard.invalidate(),
         utils.telemetry.publicConfig.invalidate(),
@@ -253,6 +288,27 @@ export default function Superadmin({
     },
     onError: err => {
       toast.error(err.message || "Failed to save integration settings.");
+    },
+  });
+
+  const testIntegrationsMutation = trpc.platform.testIntegrations.useMutation({
+    onSuccess: async updated => {
+      await utils.platform.telemetryDashboard.invalidate();
+      if (updated.gscStatus.state === "connected") {
+        toast.success("Live site verification passed for Google Search Console.");
+      } else if (
+        updated.gscStatus.state === "error" ||
+        updated.ga4Status.state === "error"
+      ) {
+        toast.error("One or more integration checks reported errors.");
+      } else {
+        toast.info(
+          "Integration check completed. Review status notes for any pending steps."
+        );
+      }
+    },
+    onError: err => {
+      toast.error(err.message || "Failed to test integration connectivity.");
     },
   });
 
@@ -275,10 +331,11 @@ export default function Superadmin({
     }
   );
 
-  const origin =
-    typeof window !== "undefined"
-      ? window.location.origin
-      : "https://utilityq.onrender.com";
+  const canonicalSiteUrl = (
+    data?.config.gscSiteUrl ||
+    gscSiteUrl ||
+    DEFAULT_CANONICAL_SITE_URL
+  ).replace(/\/+$/, "");
 
   const handleCopy = async (key: string, value: string) => {
     try {
@@ -293,11 +350,27 @@ export default function Superadmin({
 
   const handleSaveConfig = (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedGa4 = ga4MeasurementId.trim();
+    const trimmedProp = ga4PropertyId.trim();
+    const trimmedGtm = gtmContainerId.trim();
+    if (trimmedGa4 && !/^G-[A-Z0-9]+$/i.test(trimmedGa4)) {
+      toast.error("GA4 Measurement ID must match format G-XXXXXXXXXX.");
+      return;
+    }
+    if (trimmedProp && !/^\d{6,15}$/.test(trimmedProp)) {
+      toast.error("GA4 Property ID must contain only numeric digits.");
+      return;
+    }
+    if (trimmedGtm && !/^GTM-[A-Z0-9]+$/i.test(trimmedGtm)) {
+      toast.error("GTM Container ID must match format GTM-XXXXXXX.");
+      return;
+    }
     updateConfigMutation.mutate({
-      ga4MeasurementId,
-      ga4PropertyId,
-      gscVerificationToken,
-      gscSiteUrl,
+      ga4MeasurementId: trimmedGa4,
+      ga4PropertyId: trimmedProp,
+      gtmContainerId: trimmedGtm,
+      gscVerificationToken: gscVerificationToken.trim(),
+      gscSiteUrl: gscSiteUrl.trim(),
     });
   };
 
@@ -619,11 +692,15 @@ export default function Superadmin({
                 tone="teal"
               />
               <MetricCard
-                label="Paid Conversions"
+                label="Verified Paid Orgs"
                 value={data.conversions.paidOrganizations.toLocaleString(
                   "en-IN"
                 )}
-                detail={`${formatInr(data.conversions.totalRevenueInr)} · ${data.conversions.signupToPaidRate}% signup→paid`}
+                detail={
+                  data.conversions.legacyActiveOrgsWithoutPayment > 0
+                    ? `${formatInr(data.conversions.totalRevenueInr)} · ${data.conversions.legacyActiveOrgsWithoutPayment} legacy active (unbilled)`
+                    : `${formatInr(data.conversions.totalRevenueInr)} · ${data.conversions.signupToPaidRate}% signup→paid`
+                }
                 icon={TrendingUp}
                 tone="emerald"
               />
@@ -702,7 +779,8 @@ export default function Superadmin({
                         <span>Google Analytics 4</span>
                         <span
                           className={`sa-summary-dot ${
-                            data.config.ga4MeasurementId ? "is-ok" : "is-warn"
+                            INTEGRATION_STATE_META[data.config.ga4Status.state]
+                              .dot
                           }`}
                         />
                       </div>
@@ -711,9 +789,10 @@ export default function Superadmin({
                       </div>
                       <div className="sa-summary-meta">
                         <span>
-                          {data.config.ga4MeasurementId
-                            ? "Managed via GTM"
-                            : "Add Measurement ID"}
+                          {
+                            INTEGRATION_STATE_META[data.config.ga4Status.state]
+                              .label
+                          }
                         </span>
                         <ArrowUpRight size={14} color="#047857" />
                       </div>
@@ -728,19 +807,19 @@ export default function Superadmin({
                         <span>Google Search Console</span>
                         <span
                           className={`sa-summary-dot ${
-                            data.config.gscVerificationToken
-                              ? "is-ok"
-                              : "is-warn"
+                            INTEGRATION_STATE_META[data.config.gscStatus.state]
+                              .dot
                           }`}
                         />
                       </div>
                       <div className="sa-summary-value">
-                        {data.config.gscVerificationToken
-                          ? "Verification Active"
-                          : "Not Configured"}
+                        {
+                          INTEGRATION_STATE_META[data.config.gscStatus.state]
+                            .label
+                        }
                       </div>
                       <div className="sa-summary-meta">
-                        <span>Sitemap &amp; robots ready</span>
+                        <span>{data.config.gscSiteUrl}</span>
                         <ArrowUpRight size={14} color="#047857" />
                       </div>
                     </button>
@@ -1664,19 +1743,47 @@ export default function Superadmin({
                 <section className="sa-card">
                   <div className="sa-card-head">
                     <div>
-                      <div className="sa-eyebrow">Web analytics</div>
+                      <div className="sa-eyebrow">
+                        Web analytics · via Google Tag Manager
+                      </div>
                       <h2 className="sa-card-title">Google Analytics 4</h2>
                       <p className="sa-card-subtitle">
-                        Record your GA4 Measurement ID for reference. In
-                        production, GA4 is loaded through Google Tag Manager
-                        (<code>GTM-5JMQDPS6</code>) to avoid duplicate tags.
+                        Loaded exclusively through GTM (
+                        <code>{gtmContainerId || "GTM-5JMQDPS6"}</code>) to
+                        prevent duplicate tags.
                       </p>
                     </div>
                     <StatusBadge
-                      tone={ga4MeasurementId.trim() ? "success" : "neutral"}
+                      tone={
+                        INTEGRATION_STATE_META[data.config.ga4Status.state].tone
+                      }
                     >
-                      {ga4MeasurementId.trim() ? "Active" : "Not Set"}
+                      {
+                        INTEGRATION_STATE_META[data.config.ga4Status.state]
+                          .label
+                      }
                     </StatusBadge>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      fontSize: "12px",
+                      color: "#334155",
+                      lineHeight: 1.5,
+                      marginBottom: "14px",
+                    }}
+                  >
+                    {data.config.ga4Status.message}
+                    {data.config.ga4LastCheck?.checkedAt && (
+                      <div style={{ marginTop: "4px", color: "#64748b" }}>
+                        Last checked:{" "}
+                        {formatDateTime(data.config.ga4LastCheck.checkedAt)}
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -1692,16 +1799,25 @@ export default function Superadmin({
                         className="sa-input is-mono"
                         value={ga4MeasurementId}
                         onChange={e => setGa4MeasurementId(e.target.value)}
-                        placeholder="G-XXXXXXXXXX"
+                        placeholder="G-VZ4875PS6N"
                       />
                     </label>
                     <label className="sa-field">
-                      GA4 Property ID (Optional)
+                      GA4 Property ID
                       <input
                         className="sa-input is-mono"
                         value={ga4PropertyId}
                         onChange={e => setGa4PropertyId(e.target.value)}
-                        placeholder="123456789"
+                        placeholder="571070046"
+                      />
+                    </label>
+                    <label className="sa-field">
+                      GTM Container ID
+                      <input
+                        className="sa-input is-mono"
+                        value={gtmContainerId}
+                        onChange={e => setGtmContainerId(e.target.value)}
+                        placeholder="GTM-5JMQDPS6"
                       />
                     </label>
                     <a
@@ -1725,17 +1841,89 @@ export default function Superadmin({
                 <section className="sa-card">
                   <div className="sa-card-head">
                     <div>
-                      <div className="sa-eyebrow">Search indexing</div>
+                      <div className="sa-eyebrow">Search indexing · SEO</div>
                       <h2 className="sa-card-title">Google Search Console</h2>
                       <p className="sa-card-subtitle">
-                        HTML verification tag with automatic sitemap and robots.
+                        Server-rendered verification meta tag with canonical
+                        production sitemap &amp; robots.txt.
                       </p>
                     </div>
                     <StatusBadge
-                      tone={gscVerificationToken.trim() ? "success" : "neutral"}
+                      tone={
+                        INTEGRATION_STATE_META[data.config.gscStatus.state].tone
+                      }
                     >
-                      {gscVerificationToken.trim() ? "Active" : "Not Set"}
+                      {
+                        INTEGRATION_STATE_META[data.config.gscStatus.state]
+                          .label
+                      }
                     </StatusBadge>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      borderRadius: "10px",
+                      background: "#f8fafc",
+                      border: "1px solid #e2e8f0",
+                      fontSize: "12px",
+                      color: "#334155",
+                      lineHeight: 1.5,
+                      marginBottom: "14px",
+                    }}
+                  >
+                    {data.config.gscStatus.message}
+                    {data.config.gscLastCheck && (
+                      <div
+                        style={{
+                          marginTop: "6px",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "8px",
+                          fontSize: "11px",
+                          fontWeight: 700,
+                        }}
+                      >
+                        <span
+                          className={`sa-pill ${
+                            data.config.gscLastCheck.metaTagFound
+                              ? "is-emerald"
+                              : "is-amber"
+                          }`}
+                        >
+                          Meta tag:{" "}
+                          {data.config.gscLastCheck.metaTagFound
+                            ? "Found"
+                            : "Missing"}
+                        </span>
+                        <span
+                          className={`sa-pill ${
+                            data.config.gscLastCheck.sitemapOk
+                              ? "is-emerald"
+                              : "is-rose"
+                          }`}
+                        >
+                          Sitemap:{" "}
+                          {data.config.gscLastCheck.sitemapOk ? "OK" : "Error"}
+                        </span>
+                        <span
+                          className={`sa-pill ${
+                            data.config.gscLastCheck.robotsOk
+                              ? "is-emerald"
+                              : "is-rose"
+                          }`}
+                        >
+                          Robots:{" "}
+                          {data.config.gscLastCheck.robotsOk ? "OK" : "Error"}
+                        </span>
+                      </div>
+                    )}
+                    {data.config.lastVerifiedAt && (
+                      <div style={{ marginTop: "4px", color: "#64748b" }}>
+                        Last checked:{" "}
+                        {formatDateTime(data.config.lastVerifiedAt)}
+                      </div>
+                    )}
                   </div>
 
                   <div
@@ -1751,16 +1939,16 @@ export default function Superadmin({
                         className="sa-input is-mono"
                         value={gscVerificationToken}
                         onChange={e => setGscVerificationToken(e.target.value)}
-                        placeholder="google-site-verification content token"
+                        placeholder="Paste token from Google Search Console"
                       />
                     </label>
                     <label className="sa-field">
-                      Verified Site URL
+                      Canonical Production Site URL
                       <input
                         className="sa-input"
                         value={gscSiteUrl}
                         onChange={e => setGscSiteUrl(e.target.value)}
-                        placeholder={origin}
+                        placeholder={DEFAULT_CANONICAL_SITE_URL}
                       />
                     </label>
 
@@ -1772,12 +1960,15 @@ export default function Superadmin({
                       }}
                     >
                       <div className="sa-copy-box">
-                        <code>{origin}/sitemap.xml</code>
+                        <code>{canonicalSiteUrl}/sitemap.xml</code>
                         <button
                           type="button"
                           className="sa-copy-btn"
                           onClick={() =>
-                            void handleCopy("sitemap", `${origin}/sitemap.xml`)
+                            void handleCopy(
+                              "sitemap",
+                              `${canonicalSiteUrl}/sitemap.xml`
+                            )
                           }
                         >
                           {copiedKey === "sitemap" ? (
@@ -1789,12 +1980,15 @@ export default function Superadmin({
                         </button>
                       </div>
                       <div className="sa-copy-box">
-                        <code>{origin}/robots.txt</code>
+                        <code>{canonicalSiteUrl}/robots.txt</code>
                         <button
                           type="button"
                           className="sa-copy-btn"
                           onClick={() =>
-                            void handleCopy("robots", `${origin}/robots.txt`)
+                            void handleCopy(
+                              "robots",
+                              `${canonicalSiteUrl}/robots.txt`
+                            )
                           }
                         >
                           {copiedKey === "robots" ? (
@@ -1830,8 +2024,24 @@ export default function Superadmin({
                     gridColumn: "1 / -1",
                     display: "flex",
                     justifyContent: "flex-end",
+                    gap: "10px",
+                    flexWrap: "wrap",
                   }}
                 >
+                  <button
+                    type="button"
+                    disabled={testIntegrationsMutation.isPending}
+                    onClick={() => testIntegrationsMutation.mutate()}
+                    className="sa-btn sa-btn-outline"
+                    style={{ padding: "11px 18px" }}
+                  >
+                    {testIntegrationsMutation.isPending ? (
+                      <Loader2 size={15} className="animate-spin" />
+                    ) : (
+                      <RefreshCw size={15} />
+                    )}
+                    Test Connection
+                  </button>
                   <button
                     type="submit"
                     disabled={updateConfigMutation.isPending}

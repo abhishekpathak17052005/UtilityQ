@@ -15,6 +15,7 @@ import {
   getPlatformTelemetryDashboard,
   listCustomerFeedback,
   resolveErrorLog,
+  testPlatformIntegrations,
   updateCustomerFeedbackStatus,
   updatePlatformAnalyticsConfig,
 } from "../telemetryDb";
@@ -121,13 +122,51 @@ export const platformRouter = router({
   updateAnalyticsConfig: superadminProcedure
     .input(
       z.object({
-        ga4MeasurementId: z.string().trim().max(64),
-        ga4PropertyId: z.string().trim().max(64),
+        ga4MeasurementId: z
+          .string()
+          .trim()
+          .max(64)
+          .refine(
+            val => val === "" || /^G-[A-Z0-9]+$/i.test(val),
+            "GA4 Measurement ID must match format G-XXXXXXXXXX"
+          ),
+        ga4PropertyId: z
+          .string()
+          .trim()
+          .max(64)
+          .refine(
+            val => val === "" || /^\d{6,15}$/.test(val),
+            "GA4 Property ID must be numeric digits"
+          ),
+        gtmContainerId: z
+          .string()
+          .trim()
+          .max(64)
+          .refine(
+            val => val === "" || /^GTM-[A-Z0-9]+$/i.test(val),
+            "GTM Container ID must match format GTM-XXXXXXX"
+          )
+          .optional(),
         gscVerificationToken: z.string().trim().max(180),
-        gscSiteUrl: z.string().trim().max(240),
+        gscSiteUrl: z
+          .string()
+          .trim()
+          .max(240)
+          .refine(val => {
+            if (!val) return true;
+            try {
+              const u = new URL(val);
+              return u.protocol === "https:" || u.protocol === "http:";
+            } catch {
+              return false;
+            }
+          }, "Site URL must be a valid http(s) URL"),
       })
     )
     .mutation(({ input }) => updatePlatformAnalyticsConfig(input)),
+  testIntegrations: superadminProcedure.mutation(() =>
+    testPlatformIntegrations()
+  ),
   telemetryDashboard: superadminProcedure
     .input(
       z

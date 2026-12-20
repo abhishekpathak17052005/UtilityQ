@@ -12,13 +12,71 @@ const isGtmEnabled =
   process.env.NEXT_PUBLIC_ENABLE_ANALYTICS !== "false" &&
   /^GTM-[A-Z0-9]+$/i.test(gtmContainerId);
 
-export const metadata: Metadata = {
-  title: `${PRODUCT_NAME} | Consulting Operations Workspace`,
-  applicationName: PRODUCT_NAME,
-  icons: { icon: { url: PRODUCT_MARK, type: "image/svg+xml" } },
-  description:
-    "Manage consultant capacity, project delivery, timesheets, approvals, and retainer operations in one workspace.",
-};
+async function fetchServerGscToken(): Promise<string> {
+  const envToken = (
+    process.env.GSC_VERIFICATION_TOKEN ||
+    process.env.NEXT_PUBLIC_GSC_VERIFICATION ||
+    ""
+  ).trim();
+  if (envToken) return envToken;
+
+  const backendUrl = (
+    process.env.BACKEND_URL ||
+    process.env.NEXT_PUBLIC_BACKEND_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+
+  if (!backendUrl) return "";
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2500);
+  try {
+    const res = await fetch(`${backendUrl}/api/trpc/telemetry.publicConfig`, {
+      signal: controller.signal,
+      next: { revalidate: 300 },
+    });
+    if (!res.ok) return "";
+    const payload = (await res.json()) as {
+      result?: { data?: { json?: { gscVerificationToken?: string } } };
+    };
+    return (payload?.result?.data?.json?.gscVerificationToken || "").trim();
+  } catch {
+    return "";
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.SITE_URL ||
+    "https://utilityq.cv"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const gscToken = await fetchServerGscToken();
+
+  return {
+    metadataBase: new URL(
+      /^https?:\/\//i.test(siteUrl) ? siteUrl : "https://utilityq.cv"
+    ),
+    title: `${PRODUCT_NAME} | Consulting Operations Workspace`,
+    applicationName: PRODUCT_NAME,
+    icons: { icon: { url: PRODUCT_MARK, type: "image/svg+xml" } },
+    description:
+      "Manage consultant capacity, project delivery, timesheets, approvals, and retainer operations in one workspace.",
+    ...(gscToken
+      ? {
+          verification: {
+            google: gscToken,
+          },
+        }
+      : {}),
+  };
+}
 
 export default function RootLayout({
   children,

@@ -20,7 +20,9 @@ function entitledProcedure(
     | "clients.read"
     | "clients.manage"
     | "time.read"
-    | "expenses.approve",
+    | "expenses.approve"
+    | "invoices.read"
+    | "invoices.manage",
   feature: PlanFeatureKey
 ) {
   return workspaceProcedure(permission, feature);
@@ -63,7 +65,7 @@ export const retainersRouter = router({
 });
 
 export const invoicesRouter = router({
-  list: entitledProcedure("clients.read", "invoices")
+  list: entitledProcedure("invoices.read", "invoices")
     .input(
       z
         .object({
@@ -86,26 +88,26 @@ export const invoicesRouter = router({
         .default({ page: 1, pageSize: 50 })
     )
     .query(({ ctx, input }) => invoiceDb.listInvoices(input, ctx.user)),
-  get: entitledProcedure("clients.read", "invoices")
+  get: entitledProcedure("invoices.read", "invoices")
     .input(z.object({ id: z.string().min(1) }))
     .query(({ ctx, input }) => invoiceDb.getInvoice(input.id, ctx.user)),
-  create: entitledProcedure("clients.manage", "invoices")
+  create: entitledProcedure("invoices.manage", "invoices")
     .input(createInvoiceInput)
     .mutation(({ ctx, input }) => invoiceDb.createInvoice(input, ctx.user)),
-  generateFromTime: entitledProcedure("clients.manage", "invoices")
+  generateFromTime: entitledProcedure("invoices.manage", "invoices")
     .input(generateInvoiceInput)
     .mutation(({ ctx, input }) =>
       invoiceDb.generateInvoiceFromTimeEntries(input, ctx.user)
     ),
-  updateStatus: entitledProcedure("clients.manage", "invoices")
+  updateStatus: entitledProcedure("invoices.manage", "invoices")
     .input(z.object({ id: z.string().min(1), status: invoiceStatus }))
     .mutation(({ ctx, input }) =>
       invoiceDb.updateInvoiceStatus(input.id, input.status, ctx.user)
     ),
-  delete: entitledProcedure("clients.manage", "invoices")
+  delete: entitledProcedure("invoices.manage", "invoices")
     .input(z.object({ id: z.string().min(1) }))
     .mutation(({ ctx, input }) => invoiceDb.deleteInvoice(input.id, ctx.user)),
-  metrics: entitledProcedure("clients.read", "invoices").query(({ ctx }) =>
+  metrics: entitledProcedure("invoices.read", "invoices").query(({ ctx }) =>
     invoiceDb.invoiceMetrics(ctx.user)
   ),
 });

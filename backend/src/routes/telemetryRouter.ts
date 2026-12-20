@@ -12,7 +12,9 @@ export const telemetryRouter = router({
     const cfg = await getPlatformAnalyticsConfig();
     return {
       ga4MeasurementId: cfg.ga4MeasurementId,
+      gtmContainerId: cfg.gtmContainerId,
       gscVerificationToken: cfg.gscVerificationToken,
+      gscSiteUrl: cfg.gscSiteUrl,
     };
   }),
 
