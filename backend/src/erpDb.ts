@@ -1222,6 +1222,21 @@ async function executeTimeEntryTransition(
     nextStatus === "Approved" &&
     current.billingClassification === "Billable"
   ) {
+    const entryWithCurrency = current as TimeEntryDocument & {
+      currencyQuarantined?: boolean;
+      currencyConversion?: {
+        sourceCurrency: string;
+        targetCurrency: string;
+        exchangeRate: number;
+      };
+    };
+    if (entryWithCurrency.currencyQuarantined) {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message:
+          "Cannot approve entry: it is quarantined pending audited Finance currency repair.",
+      });
+    }
     const [consultant, project] = await Promise.all([
       collection<ConsultantDocument>(db, "consultants").findOne(
         { _id: current.consultantId },
@@ -1232,10 +1247,19 @@ async function executeTimeEntryTransition(
         session ? { session } : undefined
       ),
     ]);
+    const hasVerifiedConversion = Boolean(
+      project &&
+        entryWithCurrency.currencyConversion &&
+        entryWithCurrency.currencyConversion.targetCurrency ===
+          project.billingCurrency &&
+        entryWithCurrency.currency === project.billingCurrency &&
+        entryWithCurrency.currencyConversion.exchangeRate > 0
+    );
     if (
       consultant &&
       project &&
-      consultant.currency !== project.billingCurrency
+      consultant.currency !== project.billingCurrency &&
+      !hasVerifiedConversion
     ) {
       throw new TRPCError({
         code: "BAD_REQUEST",

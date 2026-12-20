@@ -21,7 +21,12 @@ import {
   orgFilter,
 } from "./authorization";
 import { canViewFinancialData } from "./financialAccess";
-import { idToString as id, parseRecordId } from "./dbHelpers";
+import {
+  assertFinancialOrgScope,
+  idToString as id,
+  parseRecordId,
+  withOptionalTransaction,
+} from "./dbHelpers";
 
 export interface InvoicePaymentDocument {
   _id: ObjectId;
@@ -32,6 +37,7 @@ export interface InvoicePaymentDocument {
   paymentDate: string; // YYYY-MM-DD
   method: "bank_transfer" | "upi" | "razorpay" | "card" | "cheque" | "cash" | "other";
   reference: string;
+  normalizedReference?: string;
   note: string | null;
   recordedBy: ObjectId;
   recordedAt: Date;
@@ -231,6 +237,7 @@ export async function listInvoices(
   pageSize: number;
 }> {
   assertPermission(actor, "invoices.read");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
 
   const filter: Filter<InvoiceDocument> = { ...orgFilter(actor) };
@@ -806,32 +813,15 @@ export async function recordInvoicePayment(
   actor: User
 ) {
   assertPermission(actor, "invoices.manage");
+  const orgObjectId = assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const invKey = recordId(input.invoiceId);
-  const inv = await collection<InvoiceDocument>(db, "invoices").findOne({
-    _id: invKey,
-    ...orgFilter(actor),
-  });
-  if (!inv) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
-  }
-  if (inv.status === "Cancelled") {
+  const reference = input.reference.trim();
+  const normalizedReference = reference.toUpperCase();
+  if (!reference) {
     throw new TRPCError({
       code: "BAD_REQUEST",
-      message: "Cannot record a payment against a cancelled invoice.",
-    });
-  }
-  if (inv.dueDate < inv.issueDate) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message:
-        "Cannot record payment on an invoice with invalid dates (due date before issue date). Correct the invoice dates first.",
-    });
-  }
-  if (input.currency !== inv.currency) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: `Payment currency (${input.currency}) must match invoice currency (${inv.currency}).`,
+      message: "Transaction/reference number is required.",
     });
   }
   const amount = Math.round(Number(input.amount) * 100) / 100;
@@ -841,105 +831,162 @@ export async function recordInvoicePayment(
       message: "Payment amount must be greater than zero.",
     });
   }
-  const reference = input.reference.trim();
-  if (!reference) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Transaction/reference number is required.",
-    });
-  }
 
   const paymentsCol = collection<InvoicePaymentDocument>(db, "invoicePayments");
-  const duplicate = await paymentsCol.findOne({
-    invoiceId: invKey,
-    reference,
-    ...orgFilter(actor),
-  });
-  if (duplicate) {
-    throw new TRPCError({
-      code: "CONFLICT",
-      message: `A payment with reference "${reference}" has already been recorded for this invoice.`,
+  // Ensure database-level uniqueness on (organizationId, invoiceId, normalizedReference)
+  await paymentsCol
+    .createIndex(
+      { organizationId: 1, invoiceId: 1, normalizedReference: 1 },
+      { unique: true, sparse: true, name: "uniq_org_invoice_payment_ref" }
+    )
+    .catch(() => undefined);
+
+  try {
+    return await withOptionalTransaction(async session => {
+      const opts = session ? { session } : undefined;
+      const inv = await collection<InvoiceDocument>(db, "invoices").findOne(
+        { _id: invKey, organizationId: orgObjectId },
+        opts
+      );
+      if (!inv) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "Invoice not found.",
+        });
+      }
+      if (inv.status === "Cancelled") {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "Cannot record a payment against a cancelled invoice.",
+        });
+      }
+      if (inv.dueDate < inv.issueDate) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Cannot record payment on an invoice with invalid dates (due date before issue date). Correct the invoice dates first.",
+        });
+      }
+      if (input.currency !== inv.currency) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Payment currency (${input.currency}) must match invoice currency (${inv.currency}).`,
+        });
+      }
+
+      const duplicate = await paymentsCol.findOne(
+        {
+          organizationId: orgObjectId,
+          invoiceId: invKey,
+          $or: [{ normalizedReference }, { reference }],
+        },
+        opts
+      );
+      if (duplicate) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: `A payment with reference "${reference}" has already been recorded for this invoice.`,
+        });
+      }
+
+      const existing = await paymentsCol
+        .find({ invoiceId: invKey, organizationId: orgObjectId }, opts)
+        .toArray();
+      const alreadyPaid = existing.reduce((sum, p) => sum + p.amount, 0);
+      const remaining = Math.round((inv.total - alreadyPaid) * 100) / 100;
+      if (amount > remaining + 0.01) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: `Payment (${amount} ${inv.currency}) exceeds remaining invoice balance (${remaining} ${inv.currency}).`,
+        });
+      }
+
+      const now = new Date();
+      const paymentDoc: InvoicePaymentDocument = {
+        _id: new ObjectId(),
+        organizationId: orgObjectId,
+        invoiceId: invKey,
+        amount,
+        currency: inv.currency,
+        paymentDate: input.paymentDate,
+        method: input.method,
+        reference,
+        normalizedReference,
+        note: input.note?.trim() || null,
+        recordedBy: recordId(actor.id),
+        recordedAt: now,
+      };
+      await paymentsCol.insertOne(paymentDoc, opts);
+
+      const newTotalPaid = Math.round((alreadyPaid + amount) * 100) / 100;
+      const isPaidInFull = newTotalPaid >= inv.total - 0.01;
+      await collection<InvoiceDocument>(db, "invoices").updateOne(
+        { _id: invKey, organizationId: orgObjectId },
+        {
+          $set: isPaidInFull
+            ? { status: "Paid", paidAt: now, updatedAt: now }
+            : { updatedAt: now },
+        },
+        opts
+      );
+
+      await db.collection("auditLogs").insertOne(
+        {
+          _id: new ObjectId(),
+          organizationId: orgObjectId,
+          actorId: recordId(actor.id),
+          actorRole: actor.role,
+          action: "invoice.payment_recorded",
+          targetType: "invoice",
+          targetId: invKey,
+          previousState: { status: inv.status, paidAmount: alreadyPaid },
+          newState: {
+            status: isPaidInFull ? "Paid" : inv.status,
+            paidAmount: newTotalPaid,
+            paymentId: paymentDoc._id.toHexString(),
+            currency: inv.currency,
+          },
+          metadata: { reference, normalizedReference, method: input.method },
+          createdAt: now,
+        },
+        opts
+      );
+
+      return {
+        payment: {
+          id: id(paymentDoc._id),
+          invoiceId: input.invoiceId,
+          amount: paymentDoc.amount,
+          currency: paymentDoc.currency,
+          paymentDate: paymentDoc.paymentDate,
+          method: paymentDoc.method,
+          reference: paymentDoc.reference,
+          note: paymentDoc.note,
+          recordedBy: actor.id,
+          recordedAt: now.toISOString(),
+        },
+        invoiceStatus: isPaidInFull ? ("Paid" as InvoiceStatus) : inv.status,
+        totalPaid: newTotalPaid,
+        remainingBalance: Math.max(
+          0,
+          Math.round((inv.total - newTotalPaid) * 100) / 100
+        ),
+      };
     });
+  } catch (err) {
+    if (
+      err &&
+      typeof err === "object" &&
+      "code" in err &&
+      (err as { code?: number }).code === 11000
+    ) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message: `A payment with reference "${reference}" has already been recorded for this invoice.`,
+      });
+    }
+    throw err;
   }
-
-  const existing = await paymentsCol
-    .find({ invoiceId: invKey, ...orgFilter(actor) })
-    .toArray();
-  const alreadyPaid = existing.reduce((sum, p) => sum + p.amount, 0);
-  const remaining = Math.round((inv.total - alreadyPaid) * 100) / 100;
-  if (amount > remaining + 0.01) {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: `Payment (${amount} ${inv.currency}) exceeds remaining invoice balance (${remaining} ${inv.currency}).`,
-    });
-  }
-
-  const now = new Date();
-  const paymentDoc: InvoicePaymentDocument = {
-    _id: new ObjectId(),
-    organizationId: inv.organizationId ?? null,
-    invoiceId: invKey,
-    amount,
-    currency: inv.currency,
-    paymentDate: input.paymentDate,
-    method: input.method,
-    reference,
-    note: input.note?.trim() || null,
-    recordedBy: recordId(actor.id),
-    recordedAt: now,
-  };
-  await paymentsCol.insertOne(paymentDoc);
-
-  const newTotalPaid = Math.round((alreadyPaid + amount) * 100) / 100;
-  const isPaidInFull = newTotalPaid >= inv.total - 0.01;
-  if (isPaidInFull) {
-    await collection<InvoiceDocument>(db, "invoices").updateOne(
-      { _id: invKey },
-      { $set: { status: "Paid", paidAt: now, updatedAt: now } }
-    );
-  } else {
-    await collection<InvoiceDocument>(db, "invoices").updateOne(
-      { _id: invKey },
-      { $set: { updatedAt: now } }
-    );
-  }
-
-  await db.collection("auditLogs").insertOne({
-    _id: new ObjectId(),
-    organizationId: inv.organizationId,
-    actorId: recordId(actor.id),
-    actorRole: actor.role,
-    action: "invoice.payment_recorded",
-    targetType: "invoice",
-    targetId: invKey,
-    previousState: { status: inv.status, paidAmount: alreadyPaid },
-    newState: {
-      status: isPaidInFull ? "Paid" : inv.status,
-      paidAmount: newTotalPaid,
-      paymentId: paymentDoc._id.toHexString(),
-      currency: inv.currency,
-    },
-    metadata: { reference, method: input.method },
-    createdAt: now,
-  });
-
-  return {
-    payment: {
-      id: id(paymentDoc._id),
-      invoiceId: input.invoiceId,
-      amount: paymentDoc.amount,
-      currency: paymentDoc.currency,
-      paymentDate: paymentDoc.paymentDate,
-      method: paymentDoc.method,
-      reference: paymentDoc.reference,
-      note: paymentDoc.note,
-      recordedBy: actor.id,
-      recordedAt: now.toISOString(),
-    },
-    invoiceStatus: isPaidInFull ? ("Paid" as InvoiceStatus) : inv.status,
-    totalPaid: newTotalPaid,
-    remainingBalance: Math.max(0, Math.round((inv.total - newTotalPaid) * 100) / 100),
-  };
 }
 
 export async function correctInvoiceDates(
@@ -952,6 +999,7 @@ export async function correctInvoiceDates(
   actor: User
 ): Promise<Invoice> {
   assertPermission(actor, "invoices.manage");
+  const orgObjectId = assertFinancialOrgScope(actor);
   assertValidInvoiceDates(input.issueDate, input.dueDate);
   const reason = input.reason.trim();
   if (reason.length < 5) {
@@ -962,50 +1010,58 @@ export async function correctInvoiceDates(
   }
   const db = await requireMongoDb();
   const key = recordId(input.invoiceId);
-  const existing = await collection<InvoiceDocument>(db, "invoices").findOne({
-    _id: key,
-    ...orgFilter(actor),
-  });
-  if (!existing) {
-    throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
-  }
-  if (existing.status === "Cancelled") {
-    throw new TRPCError({
-      code: "BAD_REQUEST",
-      message: "Cannot correct dates on a cancelled invoice.",
-    });
-  }
 
-  const now = new Date();
-  await collection<InvoiceDocument>(db, "invoices").updateOne(
-    { _id: key, ...orgFilter(actor) },
-    {
-      $set: {
-        issueDate: input.issueDate,
-        dueDate: input.dueDate,
-        updatedAt: now,
-      },
+  await withOptionalTransaction(async session => {
+    const opts = session ? { session } : undefined;
+    const existing = await collection<InvoiceDocument>(db, "invoices").findOne(
+      { _id: key, organizationId: orgObjectId },
+      opts
+    );
+    if (!existing) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Invoice not found." });
     }
-  );
+    if (existing.status === "Cancelled") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Cannot correct dates on a cancelled invoice.",
+      });
+    }
 
-  await db.collection("auditLogs").insertOne({
-    _id: new ObjectId(),
-    organizationId: existing.organizationId ?? null,
-    actorId: recordId(actor.id),
-    actorRole: actor.role,
-    action: "invoice.dates_corrected",
-    targetType: "invoice",
-    targetId: key,
-    previousState: {
-      issueDate: existing.issueDate,
-      dueDate: existing.dueDate,
-    },
-    newState: {
-      issueDate: input.issueDate,
-      dueDate: input.dueDate,
-    },
-    metadata: { reason },
-    createdAt: now,
+    const now = new Date();
+    await collection<InvoiceDocument>(db, "invoices").updateOne(
+      { _id: key, organizationId: orgObjectId },
+      {
+        $set: {
+          issueDate: input.issueDate,
+          dueDate: input.dueDate,
+          updatedAt: now,
+        },
+      },
+      opts
+    );
+
+    await db.collection("auditLogs").insertOne(
+      {
+        _id: new ObjectId(),
+        organizationId: orgObjectId,
+        actorId: recordId(actor.id),
+        actorRole: actor.role,
+        action: "invoice.dates_corrected",
+        targetType: "invoice",
+        targetId: key,
+        previousState: {
+          issueDate: existing.issueDate,
+          dueDate: existing.dueDate,
+        },
+        newState: {
+          issueDate: input.issueDate,
+          dueDate: input.dueDate,
+        },
+        metadata: { reason },
+        createdAt: now,
+      },
+      opts
+    );
   });
 
   return getInvoice(input.invoiceId, actor);

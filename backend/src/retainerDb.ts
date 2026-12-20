@@ -17,7 +17,11 @@ import {
   orgFilter,
 } from "./authorization";
 import { canViewFinancialData, redactFinancialValues } from "./financialAccess";
-import { idToString as id, parseRecordId } from "./dbHelpers";
+import {
+  idToString as id,
+  parseRecordId,
+  withOptionalTransaction,
+} from "./dbHelpers";
 
 export function recordId(value: string): ObjectId {
   return parseRecordId(value);
@@ -415,42 +419,53 @@ export async function activateRetainer(
   const now = new Date();
   const actorId = recordId(actor.id);
 
-  const updateRes = await collection<RetainerDocument>(db, "retainers").updateOne(
-    { _id: key, status: "DRAFT", ...orgFilter(actor) },
-    {
-      $set: {
-        status: "ACTIVE",
-        updatedAt: now,
-        activatedAt: now,
-        activatedBy: actorId,
-      } as Partial<RetainerDocument>,
+  await withOptionalTransaction(async session => {
+    const opts = session ? { session } : undefined;
+    const updateRes = await collection<RetainerDocument>(
+      db,
+      "retainers"
+    ).updateOne(
+      { _id: key, status: "DRAFT", ...orgFilter(actor) },
+      {
+        $set: {
+          status: "ACTIVE",
+          updatedAt: now,
+          activatedAt: now,
+          activatedBy: actorId,
+        } as Partial<RetainerDocument>,
+      },
+      opts
+    );
+
+    if (updateRes.matchedCount === 0) {
+      throw new TRPCError({
+        code: "CONFLICT",
+        message:
+          "Retainer could not be activated because its status changed concurrently.",
+      });
     }
-  );
 
-  if (updateRes.matchedCount === 0) {
-    throw new TRPCError({
-      code: "CONFLICT",
-      message: "Retainer could not be activated because its status changed concurrently.",
-    });
-  }
-
-  await db.collection("auditLogs").insertOne({
-    _id: new ObjectId(),
-    organizationId: existing.organizationId ?? null,
-    actorId,
-    actorRole: actor.role,
-    action: "retainer.activated",
-    targetType: "retainer",
-    targetId: key,
-    previousState: { status: existing.status },
-    newState: {
-      status: "ACTIVE",
-      type: existing.type,
-      currency: existing.currency,
-      contractedAmount: existing.contractedAmount,
-      contractedHours: existing.contractedHours,
-    },
-    createdAt: now,
+    await db.collection("auditLogs").insertOne(
+      {
+        _id: new ObjectId(),
+        organizationId: existing.organizationId ?? null,
+        actorId,
+        actorRole: actor.role,
+        action: "retainer.activated",
+        targetType: "retainer",
+        targetId: key,
+        previousState: { status: existing.status },
+        newState: {
+          status: "ACTIVE",
+          type: existing.type,
+          currency: existing.currency,
+          contractedAmount: existing.contractedAmount,
+          contractedHours: existing.contractedHours,
+        },
+        createdAt: now,
+      },
+      opts
+    );
   });
 
   const updated = await collection<RetainerDocument>(db, "retainers").findOne({

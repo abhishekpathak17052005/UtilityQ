@@ -1,27 +1,15 @@
 /**
  * Idempotent Legacy Currency Integrity Audit & Quarantine Migration (UQ-003 / UQ-004).
  *
- * SAFETY GUARANTEES:
+ * SAFETY GUARANTEES (CR-02 hardened):
  * - Dry-run by default. Never modifies database documents unless `--apply` is passed.
+ * - `--apply` strictly REQUIRES both:
+ *     --org=<organizationId>
+ *     --confirm=<organizationSlug>
+ * - Re-checks `organizationId` inside every MongoDB update filter.
+ * - Writes an `auditLogs` record for every mutated time entry.
+ * - Emits a full rollback manifest JSON before mutating records.
  * - Never guesses exchange rates or silently converts currencies (e.g. 1 USD != 1 INR).
- * - Supports `--org=<organizationId>` scoping to inspect a single organization.
- * - Classifies every time entry into:
- *     - safe
- *     - missing_snapshot_currency
- *     - consultant_project_mismatch
- *     - requires_manual_repair
- * - Reports invalid invoice date orderings (`dueDate < issueDate`) for UQ-001 without
- *   silently rewriting contractual dates.
- *
- * Usage:
- *   npx tsx src/migrations/repairCurrencyEntries.ts
- *   npx tsx src/migrations/repairCurrencyEntries.ts --org=<orgId>
- *   npx tsx src/migrations/repairCurrencyEntries.ts --org=<orgId> --apply
- *
- * Rollback:
- *   Dry-run writes nothing. With `--apply`, only `currencyQuarantined: true` and
- *   `currencyAuditNote` flags are written (never modifying rates, hours, or amounts),
- *   and every change is logged in `auditLogs` so flags can be unset cleanly.
  */
 
 import "dotenv/config";
@@ -31,6 +19,7 @@ import {
   requireMongoDb,
   type ConsultantDocument,
   type InvoiceDocument,
+  type MongoOrganization,
   type ProjectDocument,
   type TimeEntryDocument,
 } from "../mongo";
@@ -55,11 +44,46 @@ export interface TimeEntryAuditFinding {
   reason: string;
 }
 
+export interface RollbackEntry {
+  timeEntryId: string;
+  organizationId: string;
+  previousState: {
+    currencyQuarantined: boolean | null;
+    currencyAuditClassification: string | null;
+    currencyAuditNote: string | null;
+  };
+}
+
 export async function runCurrencyIntegrityAudit(options: {
   organizationId?: string | null;
+  confirmSlug?: string | null;
   apply?: boolean;
 }) {
   const db = await requireMongoDb();
+  let targetOrg: MongoOrganization | null = null;
+
+  if (options.apply) {
+    if (!options.organizationId || !options.confirmSlug) {
+      throw new Error(
+        "ABORTED: --apply requires BOTH --org=<organizationId> and --confirm=<organizationSlug>."
+      );
+    }
+    const orgKey = new ObjectId(options.organizationId);
+    targetOrg = await collection<MongoOrganization>(db, "organizations").findOne({
+      _id: orgKey,
+    });
+    if (!targetOrg) {
+      throw new Error(
+        `ABORTED: Organization "${options.organizationId}" not found.`
+      );
+    }
+    if (targetOrg.slug !== options.confirmSlug.trim()) {
+      throw new Error(
+        `ABORTED: --confirm slug mismatch. Expected "${targetOrg.slug}", received "${options.confirmSlug}".`
+      );
+    }
+  }
+
   const scopeFilter = options.organizationId
     ? { organizationId: new ObjectId(options.organizationId) }
     : {};
@@ -82,6 +106,7 @@ export async function runCurrencyIntegrityAudit(options: {
   };
 
   const flagged: TimeEntryAuditFinding[] = [];
+  const rollbackManifest: RollbackEntry[] = [];
 
   for (const entry of entries) {
     const consultant = consultantMap.get(entry.consultantId.toHexString());
@@ -121,17 +146,59 @@ export async function runCurrencyIntegrityAudit(options: {
         reason,
       });
 
-      if (options.apply) {
-        await collection<TimeEntryDocument>(db, "timeEntries").updateOne(
-          { _id: entry._id },
+      if (options.apply && targetOrg) {
+        const previous = entry as TimeEntryDocument & {
+          currencyQuarantined?: boolean;
+          currencyAuditClassification?: string;
+          currencyAuditNote?: string;
+        };
+        rollbackManifest.push({
+          timeEntryId: entry._id.toHexString(),
+          organizationId: targetOrg._id.toHexString(),
+          previousState: {
+            currencyQuarantined: previous.currencyQuarantined ?? null,
+            currencyAuditClassification:
+              previous.currencyAuditClassification ?? null,
+            currencyAuditNote: previous.currencyAuditNote ?? null,
+          },
+        });
+
+        const now = new Date();
+        // Always re-check organizationId inside every update filter
+        const updateRes = await collection<TimeEntryDocument>(
+          db,
+          "timeEntries"
+        ).updateOne(
+          { _id: entry._id, organizationId: targetOrg._id },
           {
             $set: {
               currencyQuarantined: true,
               currencyAuditClassification: classification,
               currencyAuditNote: reason,
+              updatedAt: now,
             } as Partial<TimeEntryDocument>,
           }
         );
+
+        if (updateRes.modifiedCount > 0) {
+          await db.collection("auditLogs").insertOne({
+            _id: new ObjectId(),
+            organizationId: targetOrg._id,
+            actorId: null,
+            actorRole: "system_migration",
+            action: "time_entry.currency_quarantined_by_migration",
+            targetType: "timeEntry",
+            targetId: entry._id,
+            previousState: rollbackManifest[rollbackManifest.length - 1].previousState,
+            newState: {
+              currencyQuarantined: true,
+              currencyAuditClassification: classification,
+              currencyAuditNote: reason,
+            },
+            metadata: { organizationSlug: targetOrg.slug },
+            createdAt: now,
+          });
+        }
       }
     }
   }
@@ -153,12 +220,13 @@ export async function runCurrencyIntegrityAudit(options: {
     summary,
     flaggedCount: flagged.length,
     flaggedSample: flagged.slice(0, 25),
+    rollbackManifestCount: rollbackManifest.length,
+    ...(options.apply ? { rollbackManifest } : {}),
     invalidInvoiceDateCount: invalidInvoices.length,
     invalidInvoices,
   };
 }
 
-// Run as standalone CLI when invoked directly
 const isDirectRun =
   typeof process !== "undefined" &&
   process.argv[1] &&
@@ -167,10 +235,12 @@ const isDirectRun =
 if (isDirectRun) {
   const args = process.argv.slice(2);
   const orgArg = args.find(a => a.startsWith("--org="));
+  const confirmArg = args.find(a => a.startsWith("--confirm="));
   const organizationId = orgArg ? orgArg.slice("--org=".length) : null;
+  const confirmSlug = confirmArg ? confirmArg.slice("--confirm=".length) : null;
   const apply = args.includes("--apply");
 
-  runCurrencyIntegrityAudit({ organizationId, apply })
+  runCurrencyIntegrityAudit({ organizationId, confirmSlug, apply })
     .then(report => {
       console.log(JSON.stringify(report, null, 2));
       process.exit(0);

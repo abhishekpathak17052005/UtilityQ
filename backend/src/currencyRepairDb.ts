@@ -10,7 +10,12 @@ import {
 } from "./mongo";
 import { assertPermission, orgFilter } from "./authorization";
 import type { User } from "./types";
-import { idToString as id, parseRecordId as recordId } from "./dbHelpers";
+import {
+  assertFinancialOrgScope,
+  idToString as id,
+  parseRecordId as recordId,
+  withOptionalTransaction,
+} from "./dbHelpers";
 
 export type CurrencyResolutionAction =
   | "confirm_original"
@@ -77,6 +82,7 @@ export async function listQuarantinedCurrencyEntries(
   actor: User
 ): Promise<QuarantinedCurrencyEntry[]> {
   assertPermission(actor, "billing.approve");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const scope = orgFilter(actor);
 
@@ -152,6 +158,7 @@ export async function repairTimeEntryCurrency(
   actor: User
 ) {
   assertPermission(actor, "billing.approve");
+  const orgObjectId = assertFinancialOrgScope(actor);
 
   if (!input.confirmed) {
     throw new TRPCError({
@@ -172,11 +179,69 @@ export async function repairTimeEntryCurrency(
   const key = recordId(input.timeEntryId);
   const entry = await collection<EnrichedTimeEntry>(db, "timeEntries").findOne({
     _id: key,
-    ...orgFilter(actor),
+    organizationId: orgObjectId,
   });
 
   if (!entry) {
     throw new TRPCError({ code: "NOT_FOUND", message: "Time entry not found." });
+  }
+
+  // CR-07: Never mutate approved, rejected, or already-invoiced historical entries
+  if (entry.status !== "Draft" && entry.status !== "Submitted") {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Cannot repair currency on an entry with status "${entry.status}". Only Draft or Submitted entries can be repaired.`,
+    });
+  }
+  if (entry.billedInvoiceId) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Cannot repair currency on an entry that has already been invoiced.",
+    });
+  }
+
+  // CR-01: Verify sourceCurrency matches stored entry currency when converting
+  if (
+    input.resolution === "explicit_conversion" &&
+    entry.currency &&
+    input.sourceCurrency &&
+    input.sourceCurrency !== entry.currency
+  ) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: `Source currency (${input.sourceCurrency}) does not match stored entry currency (${entry.currency}).`,
+    });
+  }
+
+  // CR-01: Require entry to actually be quarantined or mismatched
+  const [consultant, project] = await Promise.all([
+    collection<ConsultantDocument>(db, "consultants").findOne({
+      _id: entry.consultantId,
+      organizationId: orgObjectId,
+    }),
+    collection<ProjectDocument>(db, "projects").findOne({
+      _id: entry.projectId,
+      organizationId: orgObjectId,
+    }),
+  ]);
+  const isMismatched =
+    !entry.currency ||
+    Boolean(entry.currencyQuarantined) ||
+    Boolean(
+      consultant?.currency &&
+        project?.billingCurrency &&
+        consultant.currency !== project.billingCurrency
+    ) ||
+    Boolean(consultant?.currency && entry.currency !== consultant.currency) ||
+    Boolean(project?.billingCurrency && entry.currency !== project.billingCurrency);
+
+  if (!isMismatched) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message:
+        "Only quarantined or currency-mismatched entries can be repaired.",
+    });
   }
 
   const now = new Date();
@@ -319,39 +384,54 @@ export async function repairTimeEntryCurrency(
     };
   }
 
-  await collection<EnrichedTimeEntry>(db, "timeEntries").updateOne(
-    { _id: key, ...orgFilter(actor) },
-    {
-      $set: setFields,
-      $push: {
-        currencyRepairHistory: {
-          resolution: input.resolution,
-          targetCurrency:
-            input.targetCurrency ?? input.authoritativeCurrency ?? undefined,
-          repairedAt: now,
-          repairedBy: actorId,
+  await withOptionalTransaction(async session => {
+    const opts = session ? { session } : undefined;
+    await collection<EnrichedTimeEntry>(db, "timeEntries").updateOne(
+      {
+        _id: key,
+        organizationId: orgObjectId,
+        status: { $in: ["Draft", "Submitted"] },
+        $or: [
+          { billedInvoiceId: null },
+          { billedInvoiceId: { $exists: false } },
+        ],
+      },
+      {
+        $set: setFields,
+        $push: {
+          currencyRepairHistory: {
+            resolution: input.resolution,
+            targetCurrency:
+              input.targetCurrency ?? input.authoritativeCurrency ?? undefined,
+            repairedAt: now,
+            repairedBy: actorId,
+          },
         },
       },
-    }
-  );
+      opts
+    );
 
-  await db.collection("auditLogs").insertOne({
-    _id: new ObjectId(),
-    organizationId: entry.organizationId ?? null,
-    actorId,
-    actorRole: actor.role,
-    action: "time_entry.currency_repaired",
-    targetType: "timeEntry",
-    targetId: key,
-    previousState: oldSnapshot,
-    newState: newSnapshot,
-    metadata: {
-      resolution: input.resolution,
-      reason,
-      exchangeRateSource: input.exchangeRateSource?.trim() || null,
-      effectiveDate: input.effectiveDate?.trim() || null,
-    },
-    createdAt: now,
+    await db.collection("auditLogs").insertOne(
+      {
+        _id: new ObjectId(),
+        organizationId: orgObjectId,
+        actorId,
+        actorRole: actor.role,
+        action: "time_entry.currency_repaired",
+        targetType: "timeEntry",
+        targetId: key,
+        previousState: oldSnapshot,
+        newState: newSnapshot,
+        metadata: {
+          resolution: input.resolution,
+          reason,
+          exchangeRateSource: input.exchangeRateSource?.trim() || null,
+          effectiveDate: input.effectiveDate?.trim() || null,
+        },
+        createdAt: now,
+      },
+      opts
+    );
   });
 
   return {

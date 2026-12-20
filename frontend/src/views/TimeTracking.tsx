@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Calendar,
   Check,
@@ -360,8 +360,15 @@ export default function TimeTracking({
     }
   };
 
+  const attendanceInFlightRef = useRef(false);
   const toggleConsultantAttendance = async () => {
-    if (consultantSignIn.isPending || consultantSignOut.isPending) return;
+    if (
+      attendanceInFlightRef.current ||
+      consultantSignIn.isPending ||
+      consultantSignOut.isPending
+    )
+      return;
+    attendanceInFlightRef.current = true;
     const prevStatus = utils.attendance.status.getData();
     try {
       await utils.attendance.status.cancel();
@@ -388,6 +395,8 @@ export default function TimeTracking({
       showToast(
         err instanceof Error ? err.message : "Could not update attendance."
       );
+    } finally {
+      attendanceInFlightRef.current = false;
     }
   };
 

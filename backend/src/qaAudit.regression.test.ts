@@ -72,9 +72,9 @@ describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008)", () => {
       expect(hasPermission("manager", "expenses.write")).toBe(false);
       expect(hasPermission("manager", "expenses.self")).toBe(false);
 
-      // Finance: org-wide financial processing (no self)
+      // Finance: org-wide approval & read (no unused write/self)
       expect(hasPermission("finance", "expenses.read")).toBe(true);
-      expect(hasPermission("finance", "expenses.write")).toBe(true);
+      expect(hasPermission("finance", "expenses.write")).toBe(false);
       expect(hasPermission("finance", "expenses.approve")).toBe(true);
       expect(hasPermission("finance", "expenses.self")).toBe(false);
 

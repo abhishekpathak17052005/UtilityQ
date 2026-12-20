@@ -82,7 +82,6 @@ const rolePermissions: Record<Role, readonly Permission[]> = {
     "time.read",
     "expenses.approve",
     "expenses.read",
-    "expenses.write",
     "billing.approve",
     "metrics.utilization",
     "metrics.financial",

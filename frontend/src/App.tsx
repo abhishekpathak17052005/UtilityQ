@@ -671,7 +671,7 @@ function Router({
       </Route>
       <Route path="/invoices">
         {() => (
-          <ProtectedView permission="clients.read" disallowRoles={["admin"]}>
+          <ProtectedView permission="invoices.read">
             <Invoices
               period={period}
               onPeriodChange={onPeriodChange}
@@ -683,7 +683,7 @@ function Router({
       </Route>
       <Route path="/expenses">
         {() => (
-          <ProtectedView permission="time.read">
+          <ProtectedView permission="expenses.read">
             <Expenses
               period={period}
               onPeriodChange={onPeriodChange}

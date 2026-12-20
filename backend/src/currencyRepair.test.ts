@@ -202,5 +202,34 @@ describe("UQ-003/UQ-004: Finance Currency Repair Workflow", () => {
     expect(audit).not.toBeNull();
     expect(audit?.previousState?.billingRateSnapshot).toBe(100);
     expect(audit?.newState?.billingRateSnapshot).toBe(8450);
+
+    // CR-01: Approval MUST now succeed after verified explicit conversion!
+    const approved = await finance.timeEntries.approve({
+      id: entryId.toHexString(),
+    });
+    expect(approved.status).toBe("Approved");
+
+    // CR-07: Repairing an already Approved entry MUST be rejected!
+    await expect(
+      finance.timeEntries.repairCurrency({
+        timeEntryId: entryId.toHexString(),
+        resolution: "confirm_original",
+        authoritativeCurrency: "INR",
+        reason: "Attempt to tamper with approved entry",
+        confirmed: true,
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    // CR-04: Unscoped superadmin MUST be denied tenant financial queries
+    const unscopedSuper = makeCaller({
+      ...makeUser("superadmin"),
+      organizationId: null,
+    });
+    await expect(
+      unscopedSuper.timeEntries.quarantinedCurrency()
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(unscopedSuper.invoices.list()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
   });
 });
