@@ -645,7 +645,9 @@ describe("INR SaaS Pricing, Pay-Before-Org-Creation, Session Termination & Entit
     expect(verification.subscription.userLimit).toBe(30);
 
     await expect(starterCaller.retainers.list()).resolves.toBeInstanceOf(Array);
-    await expect(starterCaller.invoices.list()).resolves.toBeDefined();
+    await expect(starterCaller.invoices.list()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
 
     const payments = await starterCaller.billing.payments();
     expect(payments.length).toBe(1);

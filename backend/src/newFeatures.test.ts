@@ -185,7 +185,10 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     expect(generated.items.length).toBeGreaterThanOrEqual(1);
     expect(generated.total).toBeGreaterThan(0);
 
-    const metrics = await adminCaller.invoices.metrics();
+    await expect(adminCaller.invoices.metrics()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+    const metrics = await financeCaller.invoices.metrics();
     expect(metrics).toHaveProperty("currencies");
     expect(metrics).toHaveProperty("counts");
   });

@@ -264,7 +264,25 @@ describe("QA Audit Regression Fixes", () => {
         amount: 50,
         currency: "USD",
       })
-    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+    const consultantBCaller = makeCaller({
+      ...adminB,
+      role: "consultant",
+      consultantId: consultantUsdA.id,
+    });
+    await expect(
+      consultantBCaller.expenses.create({
+        consultantId: consultantUsdA.id,
+        clientId: clientA.id,
+        projectId: projectUsdA.id,
+        expenseDate: "2026-12-10",
+        category: "Travel",
+        description: "Cross-tenant consultant expense",
+        amount: 50,
+        currency: "USD",
+      })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("BUG-011 & BUG-012: prevents duplicate invoicing of approved entries and segregates invoice counts by currency", async () => {
@@ -321,11 +339,27 @@ describe("QA Audit Regression Fixes", () => {
       })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
 
-    await financeACaller.invoices.updateStatus({
-      id: inv1.id,
-      status: "Paid",
+    await expect(
+      financeACaller.invoices.updateStatus({
+        id: inv1.id,
+        status: "Paid",
+      })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+    await financeACaller.invoices.recordPayment({
+      invoiceId: inv1.id,
+      amount: inv1.total,
+      currency: inv1.currency,
+      paymentDate: "2026-12-19",
+      method: "bank_transfer",
+      reference: `REF-${inv1.invoiceNumber}`,
     });
-    const metrics = await adminACaller.invoices.metrics();
+
+    await expect(adminACaller.invoices.metrics()).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+
+    const metrics = await financeACaller.invoices.metrics();
     expect(metrics.currencies.USD.counts.paid).toBe(1);
     expect(metrics.currencies.EUR.counts.paid).toBe(0);
   });
