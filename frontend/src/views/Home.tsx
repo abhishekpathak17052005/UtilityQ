@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link } from "wouter";
 import {
   Bar,
@@ -679,6 +679,7 @@ function MyWorkspace({
     previousRange,
     { retry: false, refetchInterval: 30000 }
   );
+  const utils = trpc.useUtils();
   const signInMutation = trpc.attendance.signIn.useMutation();
   const signOutMutation = trpc.attendance.signOut.useMutation();
   const [attendanceError, setAttendanceError] = useState<string | null>(null);
@@ -737,25 +738,43 @@ function MyWorkspace({
     billableSummaryQuery.data?.totalBillableMinutes,
     previousMinutes
   );
+  const attendanceInFlightRef = useRef(false);
   const toggleAttendance = async () => {
+    if (attendanceInFlightRef.current) return;
+    attendanceInFlightRef.current = true;
     setAttendanceError(null);
+    const prevStatus = utils.attendance.status.getData();
     try {
+      await utils.attendance.status.cancel();
       if (attendanceQuery.data?.isSignedIn) {
         await signOutMutation.mutateAsync();
+        if (prevStatus) {
+          utils.attendance.status.setData(undefined, {
+            ...prevStatus,
+            isSignedIn: false,
+            openSession: null,
+            openSessionMinutes: 0,
+          });
+        }
       } else {
         await signInMutation.mutateAsync();
       }
       await Promise.all([
-        attendanceQuery.refetch(),
+        utils.attendance.status.invalidate(),
         billableSummaryQuery.refetch(),
         weekSummaryQuery.refetch(),
       ]);
     } catch (mutationError) {
+      if (prevStatus !== undefined) {
+        utils.attendance.status.setData(undefined, prevStatus);
+      }
       setAttendanceError(
         mutationError instanceof Error
           ? mutationError.message
           : "Could not update attendance status."
       );
+    } finally {
+      attendanceInFlightRef.current = false;
     }
   };
 

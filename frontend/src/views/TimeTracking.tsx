@@ -117,6 +117,7 @@ export default function TimeTracking({
     retry: false,
     refetchInterval: 60_000,
   });
+  const utils = trpc.useUtils();
   const consultantSignIn = trpc.attendance.signIn.useMutation();
   const consultantSignOut = trpc.attendance.signOut.useMutation();
 
@@ -359,16 +360,30 @@ export default function TimeTracking({
   };
 
   const toggleConsultantAttendance = async () => {
+    if (consultantSignIn.isPending || consultantSignOut.isPending) return;
+    const prevStatus = utils.attendance.status.getData();
     try {
+      await utils.attendance.status.cancel();
       if (consultantAttendanceQuery.data?.isSignedIn) {
         await consultantSignOut.mutateAsync();
+        if (prevStatus) {
+          utils.attendance.status.setData(undefined, {
+            ...prevStatus,
+            isSignedIn: false,
+            openSession: null,
+            openSessionMinutes: 0,
+          });
+        }
         showToast("Signed out of shift attendance.");
       } else {
         await consultantSignIn.mutateAsync();
         showToast("Signed in for shift attendance.");
       }
-      await consultantAttendanceQuery.refetch();
+      await utils.attendance.status.invalidate();
     } catch (err) {
+      if (prevStatus !== undefined) {
+        utils.attendance.status.setData(undefined, prevStatus);
+      }
       showToast(
         err instanceof Error ? err.message : "Could not update attendance."
       );
