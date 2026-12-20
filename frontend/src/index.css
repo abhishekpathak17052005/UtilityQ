@@ -12744,3 +12744,220 @@ textarea {
     grid-template-columns: 1fr;
   }
 }
+
+/* Superadmin & Admin Page Animations */
+@keyframes sa-bar-grow {
+  from {
+    transform: scaleX(0);
+    opacity: 0.4;
+  }
+  to {
+    transform: scaleX(1);
+    opacity: 1;
+  }
+}
+
+.sa-hero {
+  animation: hero-banner-in 0.48s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sa-tabs {
+  animation: panel-fade-in 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.06s backwards;
+}
+
+.sa-tab-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  animation: page-stage-enter 0.36s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sa-kpi-card {
+  animation: kpi-fade-slide 0.44s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sa-kpi-card:nth-child(1) { animation-delay: 0.05s; }
+.sa-kpi-card:nth-child(2) { animation-delay: 0.1s; }
+.sa-kpi-card:nth-child(3) { animation-delay: 0.15s; }
+.sa-kpi-card:nth-child(4) { animation-delay: 0.2s; }
+.sa-kpi-card:nth-child(5) { animation-delay: 0.25s; }
+
+.sa-kpi-card .sa-kpi-value {
+  animation: counter-pop 0.45s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: inherit;
+}
+
+.sa-card,
+.sa-table-panel {
+  animation: panel-fade-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.sa-summary-tile {
+  animation: panel-fade-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sa-summary-tile:nth-child(1) { animation-delay: 0.04s; }
+.sa-summary-tile:nth-child(2) { animation-delay: 0.09s; }
+.sa-summary-tile:nth-child(3) { animation-delay: 0.14s; }
+.sa-summary-tile:nth-child(4) { animation-delay: 0.19s; }
+
+.sa-health-card {
+  animation: kpi-fade-slide 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.sa-health-card:nth-child(1) { animation-delay: 0.04s; }
+.sa-health-card:nth-child(2) { animation-delay: 0.09s; }
+.sa-health-card:nth-child(3) { animation-delay: 0.14s; }
+.sa-health-card:nth-child(4) { animation-delay: 0.19s; }
+
+.sa-health-card:hover {
+  transform: translateY(-2px);
+  border-color: #cbd5e1;
+  box-shadow: 0 10px 22px -14px rgba(15, 23, 42, 0.2);
+}
+
+.sa-table-panel .data-table tbody tr {
+  animation: row-slide-in 0.34s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.sa-table-panel .data-table tbody tr:nth-child(1) { animation-delay: 0.03s; }
+.sa-table-panel .data-table tbody tr:nth-child(2) { animation-delay: 0.06s; }
+.sa-table-panel .data-table tbody tr:nth-child(3) { animation-delay: 0.09s; }
+.sa-table-panel .data-table tbody tr:nth-child(4) { animation-delay: 0.12s; }
+.sa-table-panel .data-table tbody tr:nth-child(5) { animation-delay: 0.15s; }
+.sa-table-panel .data-table tbody tr:nth-child(6) { animation-delay: 0.18s; }
+.sa-table-panel .data-table tbody tr:nth-child(n+7) { animation-delay: 0.21s; }
+
+.sa-funnel-fill,
+.sa-meter-fill,
+.sa-inline-bar > span {
+  transform-origin: left center;
+  animation: sa-bar-grow 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.1s backwards;
+}
+
+.sa-empty {
+  animation: panel-fade-in 0.4s ease backwards;
+}
+
+.sa-tab {
+  transition: transform 0.14s ease, background-color 0.18s ease, color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sa-tab:active {
+  transform: scale(0.98);
+}
+
+/* Smooth entrance for Organization Admin pages and settings cards */
+.page-transition-stage > .admin-shell,
+.page-transition-stage .team-attendance-panel,
+.page-transition-stage .settings-section,
+.page-transition-stage .panel {
+  animation: panel-fade-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.page-transition-stage .metric-card,
+.page-transition-stage .kpi-card {
+  animation: kpi-fade-slide 0.42s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.page-transition-stage .metric-card:nth-child(2),
+.page-transition-stage .kpi-card:nth-child(2) { animation-delay: 0.05s; }
+.page-transition-stage .metric-card:nth-child(3),
+.page-transition-stage .kpi-card:nth-child(3) { animation-delay: 0.1s; }
+.page-transition-stage .metric-card:nth-child(4),
+.page-transition-stage .kpi-card:nth-child(4) { animation-delay: 0.15s; }
+.page-transition-stage .metric-card:nth-child(5),
+.page-transition-stage .kpi-card:nth-child(5) { animation-delay: 0.2s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-hero,
+  .sa-tabs,
+  .sa-tab-stage,
+  .sa-kpi-card,
+  .sa-kpi-card .sa-kpi-value,
+  .sa-card,
+  .sa-table-panel,
+  .sa-summary-tile,
+  .sa-health-card,
+  .sa-table-panel .data-table tbody tr,
+  .sa-funnel-fill,
+  .sa-meter-fill,
+  .sa-inline-bar > span,
+  .sa-empty,
+  .page-transition-stage,
+  .page-transition-stage > .admin-shell,
+  .page-transition-stage .team-attendance-panel,
+  .page-transition-stage .settings-section,
+  .page-transition-stage .panel,
+  .page-transition-stage .metric-card,
+  .page-transition-stage .kpi-card {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Highlighted Bottom-Center Toast Popups (Sonner) */
+@keyframes uq-toast-highlight {
+  0% {
+    box-shadow:
+      0 0 0 0 rgba(5, 150, 105, 0.45),
+      0 18px 36px -12px rgba(15, 23, 42, 0.35);
+    transform: scale(0.96);
+  }
+  45% {
+    box-shadow:
+      0 0 0 8px rgba(5, 150, 105, 0.14),
+      0 22px 44px -10px rgba(15, 23, 42, 0.38);
+    transform: scale(1.015);
+  }
+  100% {
+    box-shadow:
+      0 0 0 3px rgba(5, 150, 105, 0.18),
+      0 18px 38px -10px rgba(15, 23, 42, 0.32);
+    transform: scale(1);
+  }
+}
+
+[data-sonner-toaster] [data-sonner-toast] {
+  border-radius: 14px !important;
+  border-width: 1.5px !important;
+  padding: 13px 16px !important;
+  font-weight: 600 !important;
+  font-size: 13px !important;
+  box-shadow:
+    0 0 0 3px rgba(15, 23, 42, 0.08),
+    0 18px 38px -10px rgba(15, 23, 42, 0.32) !important;
+  animation: uq-toast-highlight 0.48s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type="info"] {
+  background: #0f172a !important;
+  border-color: #38bdf8 !important;
+  color: #f8fafc !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type="success"] {
+  background: #064e3b !important;
+  border-color: #34d399 !important;
+  color: #ecfdf5 !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type="warning"] {
+  background: #78350f !important;
+  border-color: #fbbf24 !important;
+  color: #fffbeb !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-type="error"] {
+  background: #881337 !important;
+  border-color: #fb7185 !important;
+  color: #fff1f2 !important;
+}
+
+[data-sonner-toaster] [data-sonner-toast] [data-close-button] {
+  background: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.25) !important;
+  color: #ffffff !important;
+}

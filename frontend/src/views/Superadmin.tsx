@@ -724,6 +724,8 @@ export default function Superadmin({
               />
             </section>
 
+            {/* Animated Tab Stage */}
+            <div key={`${activeTab}-${days}`} className="sa-tab-stage">
             {/* Tab 1: Admin Reports */}
             {activeTab === "reports" && (
               <>
@@ -2189,6 +2191,7 @@ export default function Superadmin({
                 </div>
               </section>
             )}
+            </div>
           </>
         )}
       </div>
