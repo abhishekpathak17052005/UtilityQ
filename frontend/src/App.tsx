@@ -19,6 +19,8 @@ import {
 } from "@/contexts/AuthContext";
 import { Loader2, Lock, ShieldAlert } from "lucide-react";
 import { LoadingScreen } from "@/components/LoadingScreen";
+import { AnalyticsTracker } from "@/components/AnalyticsTracker";
+import { FeedbackWidget } from "@/components/FeedbackWidget";
 import type {
   ReportingPeriod,
   Consultant,
@@ -650,7 +652,7 @@ function Router({
       </Route>
       <Route path="/retainers">
         {() => (
-          <ProtectedView permission="clients.read">
+          <ProtectedView permission="clients.read" disallowRoles={["admin"]}>
             <Retainers
               period={period}
               onPeriodChange={onPeriodChange}
@@ -669,7 +671,7 @@ function Router({
       </Route>
       <Route path="/invoices">
         {() => (
-          <ProtectedView permission="clients.read">
+          <ProtectedView permission="clients.read" disallowRoles={["admin"]}>
             <Invoices
               period={period}
               onPeriodChange={onPeriodChange}
@@ -1092,6 +1094,7 @@ function App() {
               logout: handleLogout,
             }}
           >
+            <AnalyticsTracker />
             <Suspense fallback={<LoadingScreen message="Loading this page" />}>
               <Router
                 period={period}
@@ -1118,6 +1121,7 @@ function App() {
                 onRetry={refetchBackend}
               />
             </Suspense>
+            <FeedbackWidget />
           </AuthProvider>
         </TooltipProvider>
       </ThemeProvider>

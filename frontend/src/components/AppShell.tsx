@@ -118,12 +118,14 @@ const workspaceNav: NavEntry[] = [
     href: "/retainers",
     icon: WalletCards,
     permission: "clients.read",
+    disallowRoles: ["admin"],
   },
   {
     label: "Invoices",
     href: "/invoices",
     icon: FileText,
     permission: "clients.read",
+    disallowRoles: ["admin"],
   },
   { label: "Alerts", href: "/alerts", icon: Bell, permission: "clients.read" },
   {
@@ -164,14 +166,10 @@ export function AppShell({
   const { user, can, logout } = useAuth();
   const { client } = trpc.useUtils();
   const isSuperadmin = user?.role === "superadmin";
-  const [scopedOrgId, setScopedOrgId] = useScopedOrganizationId();
-  const orgDirectoryQuery = trpc.organizations.search.useQuery(
-    { query: "", limit: 50 },
-    { enabled: isSuperadmin, staleTime: 60_000 }
-  );
+  const [scopedOrgId] = useScopedOrganizationId();
   const subscriptionQuery = trpc.billing.currentSubscription.useQuery(
     undefined,
-    { enabled: Boolean(user?.organizationId), staleTime: 120_000 }
+    { enabled: Boolean(!isSuperadmin && user?.organizationId), staleTime: 120_000 }
   );
   const activeSub = subscriptionQuery.data ?? null;
   const signOutAttendanceMutation = trpc.attendance.signOut.useMutation();
@@ -179,7 +177,8 @@ export function AppShell({
   const [mobileOpen, setMobileOpen] = useState(false);
   const [periodOpen, setPeriodOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const canTrackPresence = can("time.read") && Boolean(user?.organizationId);
+  const canTrackPresence =
+    !isSuperadmin && can("time.read") && Boolean(user?.organizationId);
   const presenceQuery = useQuery({
     queryKey: ["team-presence", user?.id, user?.organizationId],
     queryFn: () => client.presence.heartbeat.mutate(),
@@ -208,29 +207,35 @@ export function AppShell({
       ? "/superadmin"
       : "/";
   const activeLocation = location === "/" ? landingHref : location;
-  const visiblePrimaryNav = primaryNav
-    .filter(
-      item =>
-        (!item.permission || can(item.permission)) &&
-        (item.href !== "/admin" || hasAdminDashboard) &&
-        (!item.disallowRoles ||
-          !user ||
-          !item.disallowRoles.includes(user.role))
-    )
-    .map(item =>
-      item.href === "/" && landingHref !== "/"
-        ? { ...item, href: "/overview" }
-        : item
-    );
-  const visibleWorkspaceNav = workspaceNav.filter(
-    item =>
-      (!item.permission || can(item.permission)) &&
-      (!item.disallowRoles || !user || !item.disallowRoles.includes(user.role))
-  );
+  const visiblePrimaryNav = isSuperadmin
+    ? primaryNav.filter(item => item.href === "/superadmin")
+    : primaryNav
+        .filter(
+          item =>
+            (!item.permission || can(item.permission)) &&
+            (item.href !== "/admin" || hasAdminDashboard) &&
+            (!item.disallowRoles ||
+              !user ||
+              !item.disallowRoles.includes(user.role))
+        )
+        .map(item =>
+          item.href === "/" && landingHref !== "/"
+            ? { ...item, href: "/overview" }
+            : item
+        );
+  const visibleWorkspaceNav = isSuperadmin
+    ? []
+    : workspaceNav.filter(
+        item =>
+          (!item.permission || can(item.permission)) &&
+          (!item.disallowRoles ||
+            !user ||
+            !item.disallowRoles.includes(user.role))
+      );
   const currentPage =
     [...visiblePrimaryNav, ...visibleWorkspaceNav].find(
       item => item.href === activeLocation
-    )?.label ?? "Overview";
+    )?.label ?? (isSuperadmin ? "Superadmin" : "Overview");
   const closeMobile = () => setMobileOpen(false);
 
   const handleSignOut = async () => {
@@ -247,13 +252,8 @@ export function AppShell({
     setLocation("/");
   };
 
-  const handleScopeChange = (nextOrgId: string) => {
-    setScopedOrgId(nextOrgId || null);
-    setLocation("/");
-  };
-
   const orgQuery = trpc.organizations.current.useQuery(undefined, {
-    enabled: Boolean(user?.organizationId),
+    enabled: Boolean(!isSuperadmin && user?.organizationId),
     staleTime: 60_000,
   });
 
@@ -328,16 +328,20 @@ export function AppShell({
               onClick={closeMobile}
             />
           ))}
-          <p className="nav-section-label">Workspace</p>
-          {visibleWorkspaceNav.map(item => (
-            <NavItem
-              key={item.href}
-              item={item}
-              active={location === item.href}
-              collapsed={collapsed}
-              onClick={closeMobile}
-            />
-          ))}
+          {visibleWorkspaceNav.length > 0 && (
+            <>
+              <p className="nav-section-label">Workspace</p>
+              {visibleWorkspaceNav.map(item => (
+                <NavItem
+                  key={item.href}
+                  item={item}
+                  active={location === item.href}
+                  collapsed={collapsed}
+                  onClick={closeMobile}
+                />
+              ))}
+            </>
+          )}
         </nav>
         <div className="sidebar-bottom">
           <div className="profile-mini">
@@ -382,52 +386,15 @@ export function AppShell({
             </button>
             <div className="breadcrumbs">
               <span>
-                {orgQuery.data?.name ??
-                  (isSuperadmin ? "All Organizations" : "Workspace")}
+                {isSuperadmin
+                  ? "UtilityQ Platform"
+                  : (orgQuery.data?.name ?? "Workspace")}
               </span>
               <span className="breadcrumb-slash">/</span>
               <strong>{currentPage}</strong>
             </div>
           </div>
           <div className="topbar-actions">
-            {isSuperadmin && (
-              <div
-                className="org-scope-switcher"
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "8px",
-                  padding: "4px 10px",
-                  borderRadius: "10px",
-                  border: "1px solid #A7F3D0",
-                  background: "#ECFDF5",
-                }}
-              >
-                <Building2 size={14} color="#047857" />
-                <select
-                  aria-label="Organization scope"
-                  value={scopedOrgId ?? ""}
-                  onChange={e => handleScopeChange(e.target.value)}
-                  style={{
-                    background: "transparent",
-                    border: "none",
-                    color: "#065F46",
-                    fontSize: "13px",
-                    fontWeight: 600,
-                    outline: "none",
-                    cursor: "pointer",
-                    maxWidth: "190px",
-                  }}
-                >
-                  <option value="">All Organizations (Global)</option>
-                  {(orgDirectoryQuery.data ?? []).map(org => (
-                    <option key={org.id} value={org.id}>
-                      {org.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
             {showPeriod && <div className="topbar-divider" />}
             {showPeriod && (
               <div className="period-control">
