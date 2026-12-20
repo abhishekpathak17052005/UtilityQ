@@ -19,7 +19,7 @@ describe("backend financial response redaction", () => {
       "contractedAmount",
     ]);
 
-    if (role === "admin" || role === "finance") {
+    if (role === "finance") {
       expect(result).toEqual(payload);
     } else {
       expect(result).toEqual({

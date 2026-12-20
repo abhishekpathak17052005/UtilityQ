@@ -40,11 +40,17 @@ describe("authorization policy", () => {
     expect(hasPermission("admin", "users.manage")).toBe(true);
     expect(hasPermission("manager", "metrics.financial")).toBe(false);
     expect(hasPermission("admin", "expenses.approve")).toBe(false);
+    expect(hasPermission("admin", "billing.approve")).toBe(false);
+    expect(hasPermission("admin", "time.read")).toBe(false);
+    expect(hasPermission("admin", "time.write")).toBe(false);
+    expect(hasPermission("admin", "clients.manage")).toBe(false);
+    expect(hasPermission("admin", "projects.manage")).toBe(false);
     expect(hasPermission("finance", "expenses.approve")).toBe(true);
     expect(hasPermission("finance", "billing.approve")).toBe(true);
     expect(hasPermission("manager", "expenses.approve")).toBe(true);
     expect(hasPermission("manager", "billing.approve")).toBe(false);
-    expect(hasPermission("admin", "metrics.financial")).toBe(true);
+    expect(hasPermission("admin", "metrics.financial")).toBe(false);
+    expect(hasPermission("admin", "metrics.utilization")).toBe(false);
     expect(hasPermission("finance", "metrics.financial")).toBe(true);
     expect(hasPermission("manager", "metrics.financial")).toBe(false);
     expect(hasPermission("consultant", "metrics.financial")).toBe(false);
@@ -192,7 +198,7 @@ describe("authorization policy", () => {
     ).not.toThrow();
   });
 
-  it("restricts finance approval scope to billable entries and permits admins to review either type", () => {
+  it("restricts finance approval scope to billable entries and blocks admins from operational approvals", () => {
     const finance = baseUser("finance");
     const admin = baseUser("admin");
     const manager = baseUser("manager");
@@ -203,9 +209,9 @@ describe("authorization policy", () => {
     expect(() => assertTimeEntryApprovalScope(finance, "Non-billable")).toThrow(
       TRPCError
     );
-    expect(() =>
-      assertTimeEntryApprovalScope(admin, "Non-billable")
-    ).not.toThrow();
+    expect(() => assertTimeEntryApprovalScope(admin, "Non-billable")).toThrow(
+      TRPCError
+    );
     expect(() => assertTimeEntryApprovalScope(manager, "Billable")).toThrow(
       TRPCError
     );

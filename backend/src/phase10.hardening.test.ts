@@ -215,6 +215,9 @@ describe("Production Security & Multi-Role Workflow Acceptance", () => {
         expect(entry.billingRateSnapshot).toBeNull();
         expect(
           (await erp.getTimeEntry(entry.id, adminUser)).billingRateSnapshot
+        ).toBeNull();
+        expect(
+          (await erp.getTimeEntry(entry.id, financeUser)).billingRateSnapshot
         ).toBe(275);
 
         const submitted = await erp.transitionTimeEntry(

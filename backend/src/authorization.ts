@@ -48,15 +48,7 @@ const rolePermissions: Record<Role, readonly Permission[]> = {
     "consultants.read",
     "consultants.manage",
     "clients.read",
-    "clients.manage",
     "projects.read",
-    "projects.manage",
-    "time.read",
-    "time.write",
-    "time.submit",
-    "billing.approve",
-    "metrics.utilization",
-    "metrics.financial",
     "users.manage",
   ],
   manager: [
@@ -211,7 +203,7 @@ export function assertTimeEntryApprovalScope(
   if (!hasPermission(user.role, "billing.approve")) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Only Finance or Admin can approve billable time entries.",
+      message: "Only Finance can approve billable time entries.",
     });
   }
   if (user.role === "finance" && billingClassification !== "Billable") {

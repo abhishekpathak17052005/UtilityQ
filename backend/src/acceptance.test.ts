@@ -235,7 +235,7 @@ describe("MongoDB Connectivity, Indexes & Persistence", () => {
     expect(dbRecord?.employeeCode).toBe(code);
     expect(dbRecord?.billingRate).toBe(250);
 
-    // Update
+    // Update (admin without metrics.financial cannot overwrite billingRate)
     const updated = await caller.consultants.update({
       id: created.id,
       data: {
@@ -253,14 +253,14 @@ describe("MongoDB Connectivity, Indexes & Persistence", () => {
       },
     });
     expect(updated.firstName).toBe("PersistUpdated");
-    expect(updated.billingRate).toBe(300);
+    expect(updated.billingRate).toBeNull();
 
-    // Verify update persisted directly in MongoDB
+    // Verify update persisted directly in MongoDB (billingRate stays protected at 250)
     const dbUpdated = await db
       .collection("consultants")
       .findOne({ _id: new ObjectId(created.id) });
     expect(dbUpdated?.firstName).toBe("PersistUpdated");
-    expect(dbUpdated?.billingRate).toBe(300);
+    expect(dbUpdated?.billingRate).toBe(250);
 
     // Deactivate
     const deactivated = await caller.consultants.deactivate({ id: created.id });
@@ -273,7 +273,7 @@ describe("MongoDB Connectivity, Indexes & Persistence", () => {
   });
 
   it("validates client and project creation and relations", async () => {
-    const caller = createCaller(TEST_ADMIN);
+    const caller = createCaller({ ...TEST_ADMIN, role: "manager" });
     const clientCode = `ACC-CL-${Date.now()}`;
 
     // Create Client
@@ -309,7 +309,7 @@ describe("MongoDB Connectivity, Indexes & Persistence", () => {
   });
 
   it("creates time entries with duplicate prevention and billing rate snapshots", async () => {
-    const caller = createCaller(TEST_ADMIN);
+    const caller = createCaller({ ...TEST_ADMIN, role: "manager" });
 
     // Create consultant, client, project for time entry
     const consultant = await caller.consultants.create({
@@ -356,8 +356,8 @@ describe("MongoDB Connectivity, Indexes & Persistence", () => {
     createdTimeEntryIds.push(entry.id);
 
     expect(entry.status).toBe("Draft");
-    // Verify historical billing rate snapshot was captured from consultant
-    expect(entry.billingRateSnapshot).toBe(175);
+    // Managers do not receive unredacted billing rates; verify snapshot directly in MongoDB
+    expect(entry.billingRateSnapshot).toBeNull();
     expect(entry.currency).toBe("USD");
 
     // Verify in MongoDB

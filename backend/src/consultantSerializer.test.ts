@@ -39,15 +39,12 @@ function actor(role: User["role"]): User {
 }
 
 describe("consultant response serialization", () => {
-  it.each(["admin", "finance"] as const)(
-    "preserves authorized billing rate for %s",
-    role => {
-      const response = serializeConsultantResponse(record, actor(role));
-      expect(response.billingRate).toBe(225);
-    }
-  );
+  it("preserves authorized billing rate for finance", () => {
+    const response = serializeConsultantResponse(record, actor("finance"));
+    expect(response.billingRate).toBe(225);
+  });
 
-  it.each(["manager", "consultant"] as const)(
+  it.each(["admin", "manager", "consultant"] as const)(
     "redacts billing rate and omits placeholders for %s",
     role => {
       const response = serializeConsultantResponse(record, actor(role));

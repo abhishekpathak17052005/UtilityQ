@@ -319,7 +319,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
 
       // Two reviewers simultaneously transition the same entry
       const reviewer1 = financeActor;
-      const reviewer2 = adminActor;
+      const reviewer2 = { ...financeActor, id: adminActor.id };
 
       const [res1, res2] = await Promise.allSettled([
         erp.transitionTimeEntry(entry.id, "Approved", reviewer1),
@@ -396,13 +396,16 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
 
       await erp.transitionTimeEntry(entry.id, "Submitted", adminActor);
 
-      // Administrator attempts to approve their own entry
+      // Finance user attempts to approve their own entry
       await expect(
-        erp.transitionTimeEntry(entry.id, "Approved", adminActor)
+        erp.transitionTimeEntry(entry.id, "Approved", {
+          ...financeActor,
+          id: adminActor.id,
+        })
       ).rejects.toThrow(/cannot approve or reject your own/);
 
-      // A consultant with administrator review permissions still cannot approve their own consultant record entry
-      const dualRoleActor: User = { ...consultantActorA, role: "admin" };
+      // A consultant with finance review permissions still cannot approve their own consultant record entry
+      const dualRoleActor: User = { ...consultantActorA, role: "finance" };
       const entry2 = await erp.createTimeEntry(
         {
           consultantId: testConsultantA.id,
@@ -575,8 +578,8 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
         startDate: "2026-01-01",
       });
 
-      // Reload time entry from database
-      const reloadedEntry = await erp.getTimeEntry(entry.id, adminActor);
+      // Reload time entry from database as finance
+      const reloadedEntry = await erp.getTimeEntry(entry.id, financeActor);
       // Historical snapshot MUST REMAIN 200!
       expect(reloadedEntry.billingRateSnapshot).toBe(200);
     });
@@ -599,7 +602,7 @@ describe("Approval Integrity, Concurrency & Financial Snapshots", () => {
 
       // Must be bound to consultant's official rate (350 from previous test), NOT 9999!
       expect(entry.billingRateSnapshot).toBeNull();
-      const storedEntry = await erp.getTimeEntry(entry.id, adminActor);
+      const storedEntry = await erp.getTimeEntry(entry.id, financeActor);
       expect(storedEntry.billingRateSnapshot).toBe(350);
     });
 

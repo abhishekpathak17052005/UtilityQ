@@ -83,14 +83,14 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     });
 
     // Create client & project with budget caps
-    testClient = await adminCaller.clients.create({
+    testClient = await financeCaller.clients.create({
       clientCode: `CL-${Date.now().toString().slice(-4)}`,
       name: "Apex Global Finance",
       defaultCurrency: "USD",
       status: "Active",
     });
 
-    testProject = await adminCaller.projects.create({
+    testProject = await financeCaller.projects.create({
       clientId: testClient.id,
       name: "Core Ledger Modernization",
       status: "Active",
@@ -143,7 +143,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
     // Approve the 14 hours of work using an administrator distinct from the creator.
     const list = await supervisorCaller.timeEntries.list({ projectId: testProject.id, status: "Submitted", page: 1, pageSize: 10 });
     for (const item of list.items) {
-      await adminCaller.timeEntries.approve({ id: item.id });
+      await financeCaller.timeEntries.approve({ id: item.id });
     }
 
     const summaries = await adminCaller.projects.budgetSummaries();
@@ -171,7 +171,7 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
   });
 
   it("Invoicing: generates client invoice from approved timesheets and computes ledger metrics", async () => {
-    const generated = await adminCaller.invoices.generateFromTime({
+    const generated = await financeCaller.invoices.generateFromTime({
       clientId: testClient.id,
       projectId: testProject.id,
       from: "2026-11-01",

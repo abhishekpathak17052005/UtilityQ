@@ -18,7 +18,7 @@ import type { User } from "./types";
 function makeCaller(user: User | null) {
   return appRouter.createCaller({
     req: {} as never,
-    res: { cookie: () => {}, clearCookie: () => {} } as never,
+    res: { cookie: () => { }, clearCookie: () => { } } as never,
     user,
   });
 }
@@ -384,14 +384,14 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     let clientB: any;
 
     it("creates isolated clients and consultants for Organization A and Organization B", async () => {
-      clientA = await makeCaller(adminA).clients.create({
+      clientA = await makeCaller({ ...adminA, role: "manager" }).clients.create({
         clientCode: `CL-A-${runId}`,
         name: "Acme Client Alpha",
         status: "Active",
         defaultCurrency: "USD",
       });
 
-      clientB = await makeCaller(adminB).clients.create({
+      clientB = await makeCaller({ ...adminB, role: "manager" }).clients.create({
         clientCode: `CL-B-${runId}`,
         name: "Apex Client Beta",
         status: "Active",
@@ -470,21 +470,21 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     });
 
     it("returns an admin-only overview with projects and counts scoped to the organization", async () => {
-      const callerA = makeCaller(adminA);
+      const callerA = makeCaller({ ...adminA, role: "manager" });
       const project = await callerA.projects.create({
         clientId: clientA.id,
         name: "Delivery",
         status: "Active",
         billingCurrency: "USD",
       });
-      await makeCaller(adminB).projects.create({
+      await makeCaller({ ...adminB, role: "manager" }).projects.create({
         clientId: clientB.id,
         name: "Other Organization",
         status: "On hold",
         billingCurrency: "EUR",
       });
 
-      const overview = await callerA.organizations.adminOverview();
+      const overview = await makeCaller(adminA).organizations.adminOverview();
       expect(overview).toMatchObject({
         organization: { id: orgA.id },
         activeProjects: 1,
@@ -558,7 +558,7 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
       await entries.insertMany(fixtures);
       try {
         const range = { from: "2026-06-01", to: "2026-06-30" };
-        const grouped = await makeCaller(adminA).timeEntries.groupedMetrics({
+        const grouped = await makeCaller({ ...adminA, role: "finance" }).timeEntries.groupedMetrics({
           ...range,
           groupBy: "projectId",
         });

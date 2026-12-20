@@ -46,15 +46,7 @@ const permissions: Record<ClientRole, readonly ClientPermission[]> = {
     "consultants.read",
     "consultants.manage",
     "clients.read",
-    "clients.manage",
     "projects.read",
-    "projects.manage",
-    "time.read",
-    "time.write",
-    "time.submit",
-    "billing.approve",
-    "metrics.utilization",
-    "metrics.financial",
     "users.manage",
   ],
   manager: [
@@ -127,9 +119,9 @@ export function useAuth() {
   const value = useContext(AuthContext);
   const isActive = Boolean(
     value.user &&
-      (!value.user.membershipStatus ||
-        value.user.membershipStatus === "active") &&
-      value.user.status !== "disabled"
+    (!value.user.membershipStatus ||
+      value.user.membershipStatus === "active") &&
+    value.user.status !== "disabled"
   );
   return {
     ...value,

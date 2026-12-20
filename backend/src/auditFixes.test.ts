@@ -128,14 +128,15 @@ describe("QA Audit Regression Fixes", () => {
     financeA = toActor(uFinanceA);
     adminB = toActor(uAdminB);
 
+    const managerACaller = makeCaller(managerA);
     const adminACaller = makeCaller(adminA);
-    clientA = await adminACaller.clients.create({
+    clientA = await managerACaller.clients.create({
       clientCode: `CL-A-${stamp}`,
       name: "Audit Cloud Corp",
       status: "Active",
       defaultCurrency: "USD",
     });
-    projectUsdA = await adminACaller.projects.create({
+    projectUsdA = await managerACaller.projects.create({
       clientId: clientA.id,
       name: "Audit USD Modernization",
       status: "Active",
@@ -213,9 +214,9 @@ describe("QA Audit Regression Fixes", () => {
   });
 
   it("BUG-007: rejects cross-currency billable time entries (INR consultant on USD project)", async () => {
-    const adminACaller = makeCaller(adminA);
+    const managerACaller = makeCaller(managerA);
     await expect(
-      adminACaller.timeEntries.create({
+      managerACaller.timeEntries.create({
         consultantId: consultantInrA.id,
         clientId: clientA.id,
         projectId: projectUsdA.id,
@@ -230,7 +231,7 @@ describe("QA Audit Regression Fixes", () => {
   });
 
   it("BUG-016: blocks cross-organization client, project, consultant, and expense references", async () => {
-    const adminBCaller = makeCaller(adminB);
+    const adminBCaller = makeCaller({ ...adminB, role: "manager" });
     await expect(
       adminBCaller.projects.create({
         clientId: clientA.id,
@@ -359,29 +360,29 @@ describe("QA Audit Regression Fixes", () => {
   });
 
   it("BUG-004, BUG-015 & BUG-017: clears presence on logout, makes attendance signIn/signOut idempotent, and persists newsletter subscriptions", async () => {
-    const adminACaller = makeCaller(adminA);
+    const managerACaller = makeCaller(managerA);
 
-    await adminACaller.presence.heartbeat();
+    await managerACaller.presence.heartbeat();
     const beforeLogout = await collection<UserPresenceDocument>(
       db,
       "userPresence"
-    ).findOne({ userId: new ObjectId(adminA.id) });
+    ).findOne({ userId: new ObjectId(managerA.id) });
     expect(beforeLogout).not.toBeNull();
 
-    await adminACaller.auth.logout();
+    await managerACaller.auth.logout();
     const afterLogout = await collection<UserPresenceDocument>(
       db,
       "userPresence"
-    ).findOne({ userId: new ObjectId(adminA.id) });
+    ).findOne({ userId: new ObjectId(managerA.id) });
     expect(afterLogout).toBeNull();
 
-    const s1 = await adminACaller.attendance.signIn();
-    const s2 = await adminACaller.attendance.signIn();
+    const s1 = await managerACaller.attendance.signIn();
+    const s2 = await managerACaller.attendance.signIn();
     expect(s1.isSignedIn).toBe(true);
     expect(s2.isSignedIn).toBe(true);
 
-    const o1 = await adminACaller.attendance.signOut();
-    const o2 = await adminACaller.attendance.signOut();
+    const o1 = await managerACaller.attendance.signOut();
+    const o2 = await managerACaller.attendance.signOut();
     expect(o1.isSignedIn).toBe(false);
     expect(o2.isSignedIn).toBe(false);
 

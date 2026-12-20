@@ -42,7 +42,7 @@ const createCaller = (user: User | null) =>
   appRouter.createCaller({
     user,
     req: {} as any,
-    res: { clearCookie: () => {} } as any,
+    res: { clearCookie: () => { } } as any,
   });
 
 describe("Timesheet Calculations & Approval Workflows", () => {
@@ -157,21 +157,21 @@ describe("Timesheet Calculations & Approval Workflows", () => {
         startDate: "2026-01-01",
       });
 
-      const cl = await adminCaller.clients.create({
+      const cl = await financeCaller.clients.create({
         clientCode: `WF-CL-${Date.now()}`,
         name: "Workflow Client",
         status: "Active",
         defaultCurrency: "USD",
       });
 
-      const p = await adminCaller.projects.create({
+      const p = await financeCaller.projects.create({
         clientId: cl.id,
         name: "Workflow Project",
         status: "Active",
         billingCurrency: "USD",
       });
 
-      const entry = await adminCaller.timeEntries.create({
+      const entry = await createCaller({ ...TEST_ADMIN, role: "manager" }).timeEntries.create({
         consultantId: c.id,
         clientId: cl.id,
         projectId: p.id,
@@ -182,18 +182,19 @@ describe("Timesheet Calculations & Approval Workflows", () => {
       });
       expect(entry.status).toBe("Draft");
 
-      const submitted = await adminCaller.timeEntries.submit({ id: entry.id });
+      const managerCaller = createCaller({ ...TEST_ADMIN, role: "manager" });
+      const submitted = await managerCaller.timeEntries.submit({ id: entry.id });
       expect(submitted.status).toBe("Submitted");
       expect(submitted.submittedAt).not.toBeNull();
 
-      // Finance approves to avoid self-approval by the admin creator
+      // Finance approves to avoid self-approval by the creator
       const approved = await financeCaller.timeEntries.approve({
         id: entry.id,
       });
       expect(approved.status).toBe("Approved");
       expect(approved.reviewedAt).not.toBeNull();
 
-      const history = await adminCaller.timeEntries.approvalHistory({
+      const history = await managerCaller.timeEntries.approvalHistory({
         id: entry.id,
       });
       expect(history.length).toBeGreaterThanOrEqual(2);

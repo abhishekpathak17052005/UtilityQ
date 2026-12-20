@@ -79,7 +79,8 @@ describe("Retainer Management Integration Tests", () => {
     });
 
     // Create test client
-    testClient = await adminCaller.clients.create({
+    const financeCaller = createCaller(financeUser);
+    testClient = await financeCaller.clients.create({
       clientCode: `TEST-CL-${Date.now()}`,
       name: `Test Client ${Date.now()}`,
       status: "Active",
@@ -88,7 +89,7 @@ describe("Retainer Management Integration Tests", () => {
     createdIds.clients.push(testClient.id);
 
     // Create test project
-    testProject = await adminCaller.projects.create({
+    testProject = await financeCaller.projects.create({
       clientId: testClient.id,
       name: `Test Project ${Date.now()}`,
       status: "Active",
@@ -126,7 +127,7 @@ describe("Retainer Management Integration Tests", () => {
     it("creates an hour-based retainer with admin permissions", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const retainer = await adminCaller.retainers.create({
+      const retainer = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Q1 2026 Development Retainer",
@@ -155,7 +156,7 @@ describe("Retainer Management Integration Tests", () => {
     it("creates an amount-based retainer", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const retainer = await adminCaller.retainers.create({
+      const retainer = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: testProject.id,
         name: "Annual Support Contract",
@@ -182,7 +183,7 @@ describe("Retainer Management Integration Tests", () => {
     it("retrieves a retainer by ID", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const created = await adminCaller.retainers.create({
+      const created = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Test Retrieval",
@@ -198,7 +199,7 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(created.id);
 
-      const retrieved = await adminCaller.retainers.get({ id: created.id });
+      const retrieved = await createCaller(financeUser).retainers.get({ id: created.id });
 
       expect(retrieved.id).toBe(created.id);
       expect(retrieved.name).toBe("Test Retrieval");
@@ -206,7 +207,7 @@ describe("Retainer Management Integration Tests", () => {
 
     it("lists all retainers for an organization", async () => {
       const adminCaller = createCaller(adminUser);
-      const list = await adminCaller.retainers.list();
+      const list = await createCaller(financeUser).retainers.list();
 
       expect(Array.isArray(list)).toBe(true);
       expect(list.length).toBeGreaterThanOrEqual(2);
@@ -215,7 +216,7 @@ describe("Retainer Management Integration Tests", () => {
     it("updates a retainer", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const created = await adminCaller.retainers.create({
+      const created = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Original Name",
@@ -231,7 +232,7 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(created.id);
 
-      const updated = await adminCaller.retainers.update({
+      const updated = await createCaller(financeUser).retainers.update({
         id: created.id,
         data: {
           clientId: testClient.id,
@@ -260,7 +261,7 @@ describe("Retainer Management Integration Tests", () => {
     it("activates a draft retainer", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const draft = await adminCaller.retainers.create({
+      const draft = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Draft to Active",
@@ -278,7 +279,7 @@ describe("Retainer Management Integration Tests", () => {
 
       expect(draft.status).toBe("DRAFT");
 
-      const activated = await adminCaller.retainers.activate({ id: draft.id });
+      const activated = await createCaller(financeUser).retainers.activate({ id: draft.id });
 
       expect(activated.status).toBe("ACTIVE");
     });
@@ -286,7 +287,7 @@ describe("Retainer Management Integration Tests", () => {
     it("terminates an active retainer", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const draft = await adminCaller.retainers.create({
+      const draft = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Active to Terminated",
@@ -302,10 +303,10 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(draft.id);
 
-      const activated = await adminCaller.retainers.activate({ id: draft.id });
+      const activated = await createCaller(financeUser).retainers.activate({ id: draft.id });
       expect(activated.status).toBe("ACTIVE");
 
-      const terminated = await adminCaller.retainers.terminate({
+      const terminated = await createCaller(financeUser).retainers.terminate({
         id: draft.id,
       });
 
@@ -315,7 +316,7 @@ describe("Retainer Management Integration Tests", () => {
     it("prevents activating a non-draft retainer", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const draft = await adminCaller.retainers.create({
+      const draft = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Already Active",
@@ -331,10 +332,10 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(draft.id);
 
-      await adminCaller.retainers.activate({ id: draft.id });
+      await createCaller(financeUser).retainers.activate({ id: draft.id });
 
       await expect(
-        adminCaller.retainers.activate({ id: draft.id })
+        createCaller(financeUser).retainers.activate({ id: draft.id })
       ).rejects.toThrow(/Cannot activate/i);
     });
   });
@@ -345,7 +346,7 @@ describe("Retainer Management Integration Tests", () => {
       const financeCaller = createCaller(financeUser);
 
       // Create and activate retainer
-      const retainer = await adminCaller.retainers.create({
+      const retainer = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: testProject.id,
         name: "Usage Test Retainer",
@@ -361,10 +362,10 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(retainer.id);
 
-      await adminCaller.retainers.activate({ id: retainer.id });
+      await createCaller(financeUser).retainers.activate({ id: retainer.id });
 
       // Create approved time entries
-      const entry1 = await adminCaller.timeEntries.create({
+      const entry1 = await createCaller(managerUser).timeEntries.create({
         consultantId: testConsultant.id,
         clientId: testClient.id,
         projectId: testProject.id,
@@ -377,11 +378,11 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.timeEntries.push(entry1.id);
 
-      await adminCaller.timeEntries.submit({ id: entry1.id });
+      await createCaller(managerUser).timeEntries.submit({ id: entry1.id });
       await financeCaller.timeEntries.approve({ id: entry1.id });
 
       // Check usage
-      const usage = await adminCaller.retainers.usage({ id: retainer.id });
+      const usage = await createCaller(financeUser).retainers.usage({ id: retainer.id });
 
       expect(usage.retainerId).toBe(retainer.id);
       expect(usage.approvedHours).toBe(8);
@@ -395,7 +396,7 @@ describe("Retainer Management Integration Tests", () => {
       const financeCaller = createCaller(financeUser);
 
       // Create small retainer
-      const retainer = await adminCaller.retainers.create({
+      const retainer = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: testProject.id,
         name: "Small Retainer",
@@ -411,10 +412,10 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(retainer.id);
 
-      await adminCaller.retainers.activate({ id: retainer.id });
+      await createCaller(financeUser).retainers.activate({ id: retainer.id });
 
       // Create and approve entry exceeding contract
-      const entry = await adminCaller.timeEntries.create({
+      const entry = await createCaller(managerUser).timeEntries.create({
         consultantId: testConsultant.id,
         clientId: testClient.id,
         projectId: testProject.id,
@@ -427,11 +428,11 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.timeEntries.push(entry.id);
 
-      await adminCaller.timeEntries.submit({ id: entry.id });
+      await createCaller(managerUser).timeEntries.submit({ id: entry.id });
       await financeCaller.timeEntries.approve({ id: entry.id });
 
       // Check usage shows exceedance
-      const usage = await adminCaller.retainers.usage({ id: retainer.id });
+      const usage = await createCaller(financeUser).retainers.usage({ id: retainer.id });
 
       expect(usage.approvedHours).toBe(10);
       expect(usage.remainingHours).toBe(-5); // 5 - 10
@@ -441,7 +442,7 @@ describe("Retainer Management Integration Tests", () => {
     it("only counts approved billable entries in usage", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const retainer = await adminCaller.retainers.create({
+      const retainer = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: testProject.id,
         name: "Approved Only Test",
@@ -457,10 +458,10 @@ describe("Retainer Management Integration Tests", () => {
       });
       createdIds.retainers.push(retainer.id);
 
-      await adminCaller.retainers.activate({ id: retainer.id });
+      await createCaller(financeUser).retainers.activate({ id: retainer.id });
 
       // Create draft entry (should not count)
-      const draftEntry = await adminCaller.timeEntries.create({
+      const draftEntry = await createCaller(managerUser).timeEntries.create({
         consultantId: testConsultant.id,
         clientId: testClient.id,
         projectId: testProject.id,
@@ -474,7 +475,7 @@ describe("Retainer Management Integration Tests", () => {
       createdIds.timeEntries.push(draftEntry.id);
 
       // Create non-billable entry (should not count)
-      const nonBillable = await adminCaller.timeEntries.create({
+      const nonBillable = await createCaller(managerUser).timeEntries.create({
         consultantId: testConsultant.id,
         clientId: testClient.id,
         projectId: testProject.id,
@@ -486,7 +487,7 @@ describe("Retainer Management Integration Tests", () => {
       createdIds.timeEntries.push(nonBillable.id);
 
       // Check usage - should be zero
-      const usage = await adminCaller.retainers.usage({ id: retainer.id });
+      const usage = await createCaller(financeUser).retainers.usage({ id: retainer.id });
 
       expect(usage.approvedHours).toBe(0);
       expect(usage.remainingHours).toBe(100);
@@ -495,7 +496,7 @@ describe("Retainer Management Integration Tests", () => {
     it("returns usage and alerts together with project, organization, and financial scope", async () => {
       const adminCaller = createCaller(adminUser);
       const financeCaller = createCaller(financeUser);
-      const secondProject = await adminCaller.projects.create({
+      const secondProject = await financeCaller.projects.create({
         clientId: testClient.id,
         name: "Second retainer project",
         status: "Active",
@@ -512,29 +513,29 @@ describe("Retainer Management Integration Tests", () => {
         rolloverAllowed: false,
         alertThresholdPercent: 25,
       };
-      const projectRetainer = await adminCaller.retainers.create({
+      const projectRetainer = await createCaller(financeUser).retainers.create({
         ...contract,
         projectId: testProject.id,
         name: "Project contract",
         type: "AMOUNT",
         contractedAmount: 1000,
       });
-      const clientRetainer = await adminCaller.retainers.create({
+      const clientRetainer = await createCaller(financeUser).retainers.create({
         ...contract,
         name: "Client contract",
         type: "HOURS",
         contractedHours: 8,
       });
       createdIds.retainers.push(projectRetainer.id, clientRetainer.id);
-      await adminCaller.retainers.activate({ id: projectRetainer.id });
-      await adminCaller.retainers.activate({ id: clientRetainer.id });
+      await createCaller(financeUser).retainers.activate({ id: projectRetainer.id });
+      await createCaller(financeUser).retainers.activate({ id: clientRetainer.id });
 
       for (const { projectId, workDate, hours } of [
         { projectId: testProject.id, workDate: "2026-04-12", hours: 2 },
         { projectId: secondProject.id, workDate: "2026-04-12", hours: 7 },
         { projectId: testProject.id, workDate: "2026-05-12", hours: 4 },
       ]) {
-        const entry = await adminCaller.timeEntries.create({
+        const entry = await createCaller(managerUser).timeEntries.create({
           consultantId: testConsultant.id,
           clientId: testClient.id,
           projectId,
@@ -546,11 +547,11 @@ describe("Retainer Management Integration Tests", () => {
           currency: "USD",
         });
         createdIds.timeEntries.push(entry.id);
-        await adminCaller.timeEntries.submit({ id: entry.id });
+        await createCaller(managerUser).timeEntries.submit({ id: entry.id });
         await financeCaller.timeEntries.approve({ id: entry.id });
       }
 
-      const { usage, alerts } = await adminCaller.retainers.insights();
+      const { usage, alerts } = await createCaller(financeUser).retainers.insights();
       expect(
         usage.find(item => item.retainerId === projectRetainer.id)
       ).toMatchObject({
@@ -566,7 +567,7 @@ describe("Retainer Management Integration Tests", () => {
         remainingHours: -1,
         exceedsContract: true,
       });
-      expect(alerts).toEqual(await adminCaller.retainers.alerts());
+      expect(alerts).toEqual(await createCaller(financeUser).retainers.alerts());
       expect(alerts).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -610,10 +611,10 @@ describe("Retainer Management Integration Tests", () => {
   });
 
   describe("Authorization", () => {
-    it("allows admin to manage retainers", async () => {
+    it("allows finance to manage retainers", async () => {
       const adminCaller = createCaller(adminUser);
 
-      const retainer = await adminCaller.retainers.create({
+      const retainer = await createCaller(financeUser).retainers.create({
         clientId: testClient.id,
         projectId: null,
         name: "Admin Test",
@@ -692,7 +693,7 @@ describe("Retainer Management Integration Tests", () => {
       const adminCaller = createCaller(adminUser);
 
       await expect(
-        adminCaller.retainers.create({
+        createCaller(financeUser).retainers.create({
           clientId: testClient.id,
           projectId: null,
           name: "Invalid Hours",
@@ -713,7 +714,7 @@ describe("Retainer Management Integration Tests", () => {
       const adminCaller = createCaller(adminUser);
 
       await expect(
-        adminCaller.retainers.create({
+        createCaller(financeUser).retainers.create({
           clientId: testClient.id,
           projectId: null,
           name: "Invalid Amount",
@@ -734,7 +735,7 @@ describe("Retainer Management Integration Tests", () => {
       const adminCaller = createCaller(adminUser);
 
       await expect(
-        adminCaller.retainers.create({
+        createCaller(financeUser).retainers.create({
           clientId: testClient.id,
           projectId: null,
           name: "Invalid Dates",
@@ -755,7 +756,7 @@ describe("Retainer Management Integration Tests", () => {
       const adminCaller = createCaller(adminUser);
 
       await expect(
-        adminCaller.retainers.create({
+        createCaller(financeUser).retainers.create({
           clientId: new ObjectId().toHexString(), // Non-existent client
           projectId: null,
           name: "Invalid Client",
