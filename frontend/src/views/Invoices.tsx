@@ -241,6 +241,27 @@ export default function Invoices({
     },
   });
 
+  const previewPaymentsQuery = trpc.invoices.listPayments.useQuery(
+    { invoiceId: previewInvoice?.id ?? "" },
+    { enabled: Boolean(canRead && previewInvoice?.id) }
+  );
+  const previewPaidAmount = previewInvoice
+    ? previewInvoice.status === "Paid"
+      ? previewInvoice.total
+      : Math.round(
+          (previewPaymentsQuery.data ?? []).reduce(
+            (sum, p) => sum + Number(p.amount || 0),
+            0
+          ) * 100
+        ) / 100
+    : 0;
+  const previewBalanceDue = previewInvoice
+    ? Math.max(
+        0,
+        Math.round((previewInvoice.total - previewPaidAmount) * 100) / 100
+      )
+    : 0;
+
   const paymentsQuery = trpc.invoices.listPayments.useQuery(
     { invoiceId: paymentInvoice?.id ?? "" },
     { enabled: Boolean(canRead && paymentInvoice?.id) }
@@ -351,8 +372,15 @@ export default function Invoices({
     return invoices.filter(inv => {
       if (selectedClient !== "All" && inv.clientId !== selectedClient)
         return false;
-      if (selectedStatus !== "All" && inv.status !== selectedStatus)
+      if (selectedStatus === "Overdue") {
+        const today = new Date().toISOString().split("T")[0];
+        const isOverdue =
+          inv.status === "Overdue" ||
+          (inv.status === "Sent" && inv.dueDate < today);
+        if (!isOverdue) return false;
+      } else if (selectedStatus !== "All" && inv.status !== selectedStatus) {
         return false;
+      }
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchNum = inv.invoiceNumber.toLowerCase().includes(q);
@@ -1997,17 +2025,61 @@ export default function Invoices({
                       style={{
                         display: "flex",
                         justifyContent: "space-between",
+                        padding: "6px 0",
+                        borderTop: "1px solid #E2E8F0",
+                        fontSize: "14px",
+                        fontWeight: 700,
+                        color: "#0F172A",
+                      }}
+                    >
+                      <span>Invoice Total:</span>
+                      <span>
+                        {formatCurrency(
+                          previewInvoice.total,
+                          false,
+                          previewInvoice.currency
+                        )}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        padding: "4px 0",
+                        fontSize: "13px",
+                        fontWeight: 600,
+                        color: "#475569",
+                      }}
+                    >
+                      <span>Amount Paid:</span>
+                      <span>
+                        {formatCurrency(
+                          previewPaidAmount,
+                          false,
+                          previewInvoice.currency
+                        )}
+                      </span>
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
                         padding: "10px 0",
                         borderTop: "2px solid #047857",
                         fontSize: "17px",
                         fontWeight: 900,
-                        color: "#047857",
+                        color:
+                          previewBalanceDue <= 0 ? "#047857" : "#0F172A",
                       }}
                     >
-                      <span>Total Due:</span>
+                      <span>
+                        {previewBalanceDue <= 0
+                          ? "Balance Due (Paid in Full):"
+                          : "Balance Due:"}
+                      </span>
                       <span>
                         {formatCurrency(
-                          previewInvoice.total,
+                          previewBalanceDue,
                           false,
                           previewInvoice.currency
                         )}

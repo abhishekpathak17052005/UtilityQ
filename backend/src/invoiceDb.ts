@@ -244,7 +244,15 @@ export async function listInvoices(
 
   if (input.clientId) filter.clientId = recordId(input.clientId);
   if (input.projectId) filter.projectId = recordId(input.projectId);
-  if (input.status) filter.status = input.status;
+  if (input.status === "Overdue") {
+    const today = new Date().toISOString().split("T")[0];
+    filter.$or = [
+      { status: "Overdue" },
+      { status: "Sent", dueDate: { $lt: today } },
+    ];
+  } else if (input.status) {
+    filter.status = input.status;
+  }
   if (input.currency) filter.currency = input.currency;
   if (input.from || input.to) {
     filter.issueDate = {
@@ -310,6 +318,7 @@ export async function getInvoice(
   actor: User
 ): Promise<Invoice> {
   assertPermission(actor, "invoices.read");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const key = recordId(idValue);
 
@@ -338,6 +347,7 @@ export async function createInvoice(
   actor: User
 ): Promise<Invoice> {
   assertPermission(actor, "invoices.manage");
+  assertFinancialOrgScope(actor);
   assertValidInvoiceDates(input.issueDate, input.dueDate);
   const db = await requireMongoDb();
 
@@ -439,6 +449,7 @@ export async function generateInvoiceFromTimeEntries(
   actor: User
 ): Promise<Invoice> {
   assertPermission(actor, "invoices.manage");
+  assertFinancialOrgScope(actor);
   assertValidInvoiceDates(input.issueDate, input.dueDate);
   const db = await requireMongoDb();
 
@@ -720,6 +731,7 @@ export async function updateInvoiceStatus(
   actor: User
 ): Promise<Invoice> {
   assertPermission(actor, "invoices.manage");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const key = recordId(idValue);
 
@@ -781,6 +793,7 @@ export async function updateInvoiceStatus(
 
 export async function listInvoicePayments(invoiceId: string, actor: User) {
   assertPermission(actor, "invoices.read");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const invKey = recordId(invoiceId);
   const inv = await collection<InvoiceDocument>(db, "invoices").findOne({
@@ -1072,6 +1085,7 @@ export async function deleteInvoice(
   actor: User
 ): Promise<{ success: boolean }> {
   assertPermission(actor, "invoices.manage");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const key = recordId(idValue);
 
@@ -1121,6 +1135,7 @@ export async function invoiceMetrics(actor: User): Promise<{
   };
 }> {
   assertPermission(actor, "invoices.read");
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
 
   const invoices = await collection<InvoiceDocument>(db, "invoices")
