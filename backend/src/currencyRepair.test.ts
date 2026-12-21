@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { appRouter } from "./routers";
@@ -68,7 +69,11 @@ describe("UQ-003/UQ-004: Finance Currency Repair Workflow", () => {
 
   it("enforces explicit conversion evidence, blocks 1:1 guessing, audits changes, and prevents duplicates", async () => {
     const db = await getMongoDb();
-    if (!db) return;
+    if (!db) {
+      throw new Error(
+        "MongoDB test instance is required for currency repair integration test."
+      );
+    }
 
     const now = new Date();
     await collection<ConsultantDocument>(db, "consultants").insertOne({

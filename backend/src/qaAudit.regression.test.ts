@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { afterAll, describe, expect, it } from "vitest";
 import { ObjectId } from "mongodb";
 import { hasPermission } from "./authorization";
@@ -131,7 +132,11 @@ describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008, UQ-012)", () => {
 
     it("accurately tracks partial payment, remaining balance, duplicate reference and final settlement", async () => {
       const db = await getMongoDb();
-      if (!db) return;
+      if (!db) {
+        throw new Error(
+          "MongoDB test instance is required for UQ-012 partial payment integration test."
+        );
+      }
 
       const now = new Date();
       await collection<ClientDocument>(db, "clients").insertOne({

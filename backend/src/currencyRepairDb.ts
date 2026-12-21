@@ -201,6 +201,21 @@ export async function repairTimeEntryCurrency(
     });
   }
 
+  // Check duplicate identical conversion FIRST so retries return CONFLICT (idempotency)
+  if (
+    input.resolution === "explicit_conversion" &&
+    entry.currencyConversion &&
+    entry.currencyConversion.sourceCurrency === input.sourceCurrency &&
+    entry.currencyConversion.targetCurrency === input.targetCurrency &&
+    entry.currencyConversion.exchangeRate === input.exchangeRate
+  ) {
+    throw new TRPCError({
+      code: "CONFLICT",
+      message:
+        "This exact currency conversion has already been applied to this entry.",
+    });
+  }
+
   // CR-01: Verify sourceCurrency matches stored entry currency when converting
   if (
     input.resolution === "explicit_conversion" &&

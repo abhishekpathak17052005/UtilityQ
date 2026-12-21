@@ -9,6 +9,23 @@ on:
 jobs:
   verify:
     runs-on: ubuntu-latest
+
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --eval 'db.adminCommand({ ping: 1 })' --quiet"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      MONGODB_URI: mongodb://127.0.0.1:27017
+      MONGODB_DB_NAME: utilityq_ci_test
+      SESSION_SECRET: ci-test-session-secret-not-for-production
+
     steps:
       - uses: actions/checkout@v4
 
@@ -31,8 +48,8 @@ jobs:
       - name: Frontend Vitest suite (jsdom + RTL)
         run: cd frontend && npx vitest run
 
-      - name: Backend unit tests (no DB required)
-        run: cd backend && npx vitest run src/authorization.test.ts src/qaAudit.regression.test.ts src/securityMiddleware.test.ts src/attendanceCalculations.test.ts src/erpDb.validation.test.ts src/consultantSerializer.test.ts src/financialAccess.test.ts src/keepAlive.test.ts src/auth.logout.test.ts --no-file-parallelism
+      - name: Backend CI test suite (with isolated MongoDB)
+        run: cd backend && npx vitest run src/authorization.test.ts src/qaAudit.regression.test.ts src/currencyRepair.test.ts src/securityMiddleware.test.ts src/attendanceCalculations.test.ts src/erpDb.validation.test.ts src/consultantSerializer.test.ts src/financialAccess.test.ts src/keepAlive.test.ts src/auth.logout.test.ts --no-file-parallelism
 
       - name: Backend production build
         run: npm --prefix backend run build
