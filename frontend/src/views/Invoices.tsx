@@ -51,8 +51,9 @@ export default function Invoices({
   projects,
 }: InvoicesProps) {
   const { can, user } = useAuth();
-  const canManage = can("invoices.manage");
-  const canRead = can("invoices.read");
+  const hasOrgScope = Boolean(user?.organizationId);
+  const canManage = can("invoices.manage") && hasOrgScope;
+  const canRead = can("invoices.read") && hasOrgScope;
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedClient, setSelectedClient] = useState("All");

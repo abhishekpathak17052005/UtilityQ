@@ -20,6 +20,7 @@ import {
 import type { User } from "./types";
 import { createNotification } from "./db";
 import {
+  assertFinancialOrgScope,
   idToString as id,
   orgScopeFilter as orgFilter,
   parseRecordId as recordId,
@@ -81,6 +82,7 @@ export async function listExpenses(
   },
   actor: User
 ) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const filter: Filter<ExpenseDocument> = { ...orgFilter(actor) };
 
@@ -132,6 +134,7 @@ export async function listExpenses(
 }
 
 export async function getExpense(expenseId: string, actor: User) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const row = await collection<ExpenseDocument>(db, "expenses").findOne({
     _id: recordId(expenseId),
@@ -155,6 +158,7 @@ export async function getExpense(expenseId: string, actor: User) {
 }
 
 export async function createExpense(input: ExpenseInput, actor: User) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const cId =
     actor.role === "consultant" && actor.consultantId
@@ -247,6 +251,7 @@ export async function updateExpense(
   input: ExpenseInput,
   actor: User
 ) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
   const current = await col.findOne({
@@ -330,6 +335,7 @@ export async function updateExpense(
 }
 
 export async function submitExpense(expenseId: string, actor: User) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
   const current = await col.findOne({
@@ -397,10 +403,11 @@ export async function submitExpense(expenseId: string, actor: User) {
 }
 
 export async function approveExpense(expenseId: string, actor: User) {
+  assertFinancialOrgScope(actor);
   if (!hasPermission(actor.role, "expenses.approve")) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Only Finance or Manager roles can approve consultant expenses.",
+      message: "Only Finance can approve consultant expenses.",
     });
   }
 
@@ -455,10 +462,11 @@ export async function rejectExpense(
   reason: string,
   actor: User
 ) {
+  assertFinancialOrgScope(actor);
   if (!hasPermission(actor.role, "expenses.approve")) {
     throw new TRPCError({
       code: "FORBIDDEN",
-      message: "Only Finance or Manager roles can reject consultant expenses.",
+      message: "Only Finance can reject consultant expenses.",
     });
   }
 
@@ -516,6 +524,7 @@ export async function rejectExpense(
 }
 
 export async function deleteExpense(expenseId: string, actor: User) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const col = collection<ExpenseDocument>(db, "expenses");
   const current = await col.findOne({
@@ -547,6 +556,7 @@ export async function deleteExpense(expenseId: string, actor: User) {
 }
 
 export async function getExpenseMetrics(actor: User) {
+  assertFinancialOrgScope(actor);
   const db = await requireMongoDb();
   const filter: Filter<ExpenseDocument> = { ...orgFilter(actor) };
   if (actor.role === "consultant" && actor.consultantId) {

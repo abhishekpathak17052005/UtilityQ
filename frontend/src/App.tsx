@@ -175,10 +175,12 @@ function SubscriptionActivationRedirect() {
 function ProtectedView({
   permission,
   disallowRoles,
+  requireOrganizationScope = false,
   children,
 }: {
   permission?: ClientPermission;
   disallowRoles?: ClientRole[];
+  requireOrganizationScope?: boolean;
   children: React.ReactNode;
 }) {
   const { user, loading, can, isActive } = useAuth();
@@ -294,6 +296,49 @@ function ProtectedView({
 
   if (user.role !== "superadmin" && user.membershipStatus === "unassigned") {
     return <OnboardingPage />;
+  }
+
+  // UQ-020: Unscoped platform Superadmins cannot access organization-level financial/tenant routes.
+  if (
+    requireOrganizationScope &&
+    user.role === "superadmin" &&
+    !user.organizationId
+  ) {
+    return (
+      <div
+        role="alert"
+        style={{
+          padding: "60px 24px",
+          textAlign: "center",
+          maxWidth: "560px",
+          margin: "40px auto",
+        }}
+      >
+        <CanonicalRouteRedirect to="/superadmin" />
+        <div
+          style={{
+            width: "52px",
+            height: "52px",
+            borderRadius: "14px",
+            background: "rgba(239, 68, 68, 0.12)",
+            color: "#EF4444",
+            display: "grid",
+            placeItems: "center",
+            margin: "0 auto 16px",
+          }}
+        >
+          <ShieldAlert size={28} />
+        </div>
+        <h2 style={{ fontSize: "22px", fontWeight: 800, margin: "0 0 8px" }}>
+          Organization Scope Required
+        </h2>
+        <p style={{ color: "#64748B", fontSize: "14px", lineHeight: 1.6 }}>
+          Platform Superadmin accounts cannot access tenant financial or
+          operational pages without an active organization context. Redirecting
+          to the Superadmin Console…
+        </p>
+      </div>
+    );
   }
 
   if (!isActive) {
@@ -585,7 +630,7 @@ function Router({
       </Route>
       <Route path="/approvals">
         {() => (
-          <ProtectedView permission="billing.approve">
+          <ProtectedView permission="billing.approve" requireOrganizationScope>
             <TimeTracking
               key="approvals"
               {...timeTrackingProps}
@@ -596,7 +641,7 @@ function Router({
       </Route>
       <Route path="/utilization">
         {() => (
-          <ProtectedView permission="metrics.utilization">
+          <ProtectedView permission="metrics.utilization" requireOrganizationScope>
             <Utilization
               period={period}
               onPeriodChange={onPeriodChange}
@@ -609,7 +654,7 @@ function Router({
       </Route>
       <Route path="/revenue">
         {() => (
-          <ProtectedView permission="metrics.financial">
+          <ProtectedView permission="metrics.financial" requireOrganizationScope>
             <RevenueAnalytics
               period={period}
               onPeriodChange={onPeriodChange}
@@ -624,35 +669,39 @@ function Router({
       </Route>
       <Route path="/clients-projects">
         {() => (
-          <ProtectedView permission="clients.read">
+          <ProtectedView permission="clients.read" requireOrganizationScope>
             <ClientsProjects {...clientsProjectsProps} />
           </ProtectedView>
         )}
       </Route>
       <Route path="/clients">
         {() => (
-          <ProtectedView permission="clients.read">
+          <ProtectedView permission="clients.read" requireOrganizationScope>
             <ClientsProjects {...clientsProjectsProps} initialTab="clients" />
           </ProtectedView>
         )}
       </Route>
       <Route path="/projects">
         {() => (
-          <ProtectedView permission="projects.read">
+          <ProtectedView permission="projects.read" requireOrganizationScope>
             <ClientsProjects {...clientsProjectsProps} initialTab="projects" />
           </ProtectedView>
         )}
       </Route>
       <Route path="/alerts">
         {() => (
-          <ProtectedView permission="clients.read">
+          <ProtectedView permission="clients.read" requireOrganizationScope>
             <Alerts period={period} onPeriodChange={onPeriodChange} />
           </ProtectedView>
         )}
       </Route>
       <Route path="/retainers">
         {() => (
-          <ProtectedView permission="clients.read" disallowRoles={["admin"]}>
+          <ProtectedView
+            permission="clients.read"
+            disallowRoles={["admin"]}
+            requireOrganizationScope
+          >
             <Retainers
               period={period}
               onPeriodChange={onPeriodChange}
@@ -671,7 +720,7 @@ function Router({
       </Route>
       <Route path="/invoices">
         {() => (
-          <ProtectedView permission="invoices.read">
+          <ProtectedView permission="invoices.read" requireOrganizationScope>
             <Invoices
               period={period}
               onPeriodChange={onPeriodChange}
@@ -683,7 +732,7 @@ function Router({
       </Route>
       <Route path="/expenses">
         {() => (
-          <ProtectedView permission="expenses.read">
+          <ProtectedView permission="expenses.read" requireOrganizationScope>
             <Expenses
               period={period}
               onPeriodChange={onPeriodChange}
@@ -696,7 +745,11 @@ function Router({
       </Route>
       <Route path="/reports">
         {() => (
-          <ProtectedView permission="time.read" disallowRoles={["consultant"]}>
+          <ProtectedView
+            permission="time.read"
+            disallowRoles={["consultant"]}
+            requireOrganizationScope
+          >
             <Reports
               period={period}
               onPeriodChange={onPeriodChange}

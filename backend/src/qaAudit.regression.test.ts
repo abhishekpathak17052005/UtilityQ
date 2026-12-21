@@ -5,10 +5,13 @@ import { hasPermission } from "./authorization";
 import {
   assertValidInvoiceDates,
   createInvoice,
+  generateInvoiceFromTimeEntries,
   invoiceMetrics,
+  listInvoices,
   recordInvoicePayment,
   updateInvoiceStatus,
 } from "./invoiceDb";
+import { createExpense, getExpenseMetrics, listExpenses } from "./expenseDb";
 import {
   collection,
   getMongoDb,
@@ -233,6 +236,79 @@ describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008, UQ-012)", () => {
       expect(finalMetrics.currencies.INR.totalInvoiced).toBe(10000);
       expect(finalMetrics.currencies.INR.totalPaid).toBe(10000);
       expect(finalMetrics.currencies.INR.totalOutstanding).toBe(0);
+    });
+  });
+
+  describe("UQ-020: Unscoped Superadmin financial isolation", () => {
+    const unscopedSuperadmin: User = {
+      id: new ObjectId().toHexString(),
+      openId: `uq020-super-${Date.now()}`,
+      name: "Unscoped Superadmin",
+      email: "super@uq020.test",
+      loginMethod: "password",
+      role: "superadmin",
+      consultantId: null,
+      status: "active",
+      membershipStatus: "active",
+      organizationId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      lastSignedIn: new Date(),
+    };
+
+    it("rejects unscoped superadmin with FORBIDDEN on all invoice and expense endpoints", async () => {
+      await expect(listInvoices({}, unscopedSuperadmin)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(invoiceMetrics(unscopedSuperadmin)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(
+        createInvoice(
+          {
+            clientId: new ObjectId().toHexString(),
+            issueDate: "2026-12-20",
+            dueDate: "2027-01-19",
+            currency: "INR",
+            items: [{ description: "Orphan check", amount: 100 }],
+          },
+          unscopedSuperadmin
+        )
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        generateInvoiceFromTimeEntries(
+          {
+            clientId: new ObjectId().toHexString(),
+            from: "2026-12-01",
+            to: "2026-12-31",
+            issueDate: "2026-12-20",
+            dueDate: "2027-01-19",
+          },
+          unscopedSuperadmin
+        )
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(
+        listExpenses({ page: 1, pageSize: 10 }, unscopedSuperadmin)
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(getExpenseMetrics(unscopedSuperadmin)).rejects.toMatchObject({
+        code: "FORBIDDEN",
+      });
+      await expect(
+        createExpense(
+          {
+            clientId: new ObjectId().toHexString(),
+            projectId: new ObjectId().toHexString(),
+            expenseDate: "2026-12-20",
+            category: "Travel",
+            description: "Orphan expense check",
+            amount: 100,
+            currency: "INR",
+            isBillable: false,
+            isReimbursable: true,
+          },
+          unscopedSuperadmin
+        )
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
   });
 });
