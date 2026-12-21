@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sendNewsletterWelcomeEmail } from "../email";
 import { requireMongoDb } from "../mongo";
 import { publicProcedure, router } from "./trpc";
 
@@ -22,7 +23,7 @@ export const systemRouter = router({
       const db = await requireMongoDb();
       const email = input.email.trim().toLowerCase();
       const now = new Date();
-      await db.collection("newsletterSubscriptions").updateOne(
+      const result = await db.collection("newsletterSubscriptions").updateOne(
         { email },
         {
           $set: { email, updatedAt: now },
@@ -30,6 +31,13 @@ export const systemRouter = router({
         },
         { upsert: true }
       );
+      if (
+        result.upsertedCount > 0 &&
+        process.env.NODE_ENV !== "test" &&
+        !/\.(example|test)$/i.test(email)
+      ) {
+        void sendNewsletterWelcomeEmail({ to: email }).catch(() => undefined);
+      }
       return { subscribed: true, email };
     }),
 });

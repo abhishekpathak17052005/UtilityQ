@@ -407,6 +407,184 @@ export async function sendErrorIncidentEmail(params: {
   return false;
 }
 
+async function deliverEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+}): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = authEmailSender();
+  const hasCustomSmtp = Boolean(
+    process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASS?.trim()
+  );
+  if ((!apiKey && !hasCustomSmtp) || !from || !params.to) {
+    return false;
+  }
+
+  if (apiKey) {
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({
+          from,
+          to: [params.to],
+          subject: params.subject,
+          html: params.html,
+        }),
+      });
+      if (response.ok) return true;
+    } catch {
+      // Fall through to custom SMTP if configured
+    }
+  }
+
+  if (hasCustomSmtp) {
+    try {
+      const smtpHost = process.env.SMTP_HOST!.trim();
+      const smtpPort = Number(process.env.SMTP_PORT || 465);
+      const smtpUser = process.env.SMTP_USER!.trim();
+      const smtpFrom =
+        from && !/onboarding@resend\.dev/i.test(from)
+          ? from
+          : `UtilityQ <${smtpUser}>`;
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: process.env.SMTP_SECURE
+          ? process.env.SMTP_SECURE === "true"
+          : smtpPort === 465,
+        auth: { user: smtpUser, pass: process.env.SMTP_PASS!.trim() },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 12000,
+      });
+      await transporter.sendMail({
+        from: smtpFrom,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+      });
+      transporter.close();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Sends a welcome email when a visitor subscribes for product updates.
+ */
+export async function sendNewsletterWelcomeEmail(params: {
+  to: string;
+}): Promise<boolean> {
+  const html = renderAuthEmailLayout(
+    "Welcome to UtilityQ Updates",
+    "You're subscribed to UtilityQ updates",
+    `<p style="margin: 0 0 18px; font-size: 14.5px; line-height: 1.65; color: #334155;">Thanks for joining! We'll send you concise updates whenever we ship new features, improvements, and platform milestones.</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 18px 0; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;">
+       <tr>
+         <td style="padding: 14px 16px; font-size: 13px; line-height: 1.6; color: #334155;">
+           <strong style="color: #0F172A;">What you'll receive:</strong>
+           <ul style="margin: 8px 0 0; padding-left: 18px; color: #475569;">
+             <li>Major product &amp; feature release notes</li>
+             <li>Security and billing workflow enhancements</li>
+             <li>Practical tips for consulting operations</li>
+           </ul>
+         </td>
+       </tr>
+     </table>
+     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 24px 0 0;">
+       <tr>
+         <td style="border-radius: 10px; background: linear-gradient(135deg, #059669 0%, #047857 100%); box-shadow: 0 6px 16px -6px rgba(4, 120, 87, 0.45);">
+           <a href="https://utilityq.cv" style="display: inline-block; padding: 12px 26px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Explore UtilityQ &rarr;</a>
+         </td>
+       </tr>
+     </table>`,
+    "We respect your inbox and only send occasional product release announcements. If you didn't subscribe, you can ignore this email.",
+    {
+      label: "Updates",
+      bg: "rgba(52, 211, 153, 0.2)",
+      color: "#D1FAE5",
+      border: "rgba(167, 243, 208, 0.4)",
+    }
+  );
+  return deliverEmail({
+    to: params.to,
+    subject: "Welcome to UtilityQ product updates",
+    html,
+  });
+}
+
+/**
+ * Sends a feature announcement email to a registered user or subscriber.
+ */
+export async function sendFeatureAnnouncementEmail(params: {
+  to: string;
+  title: string;
+  summary: string;
+  highlights?: string[];
+  ctaUrl?: string;
+}): Promise<boolean> {
+  const safeTitle = escapeHtml(params.title.trim());
+  const safeSummary = escapeHtml(params.summary.trim());
+  const ctaUrl =
+    params.ctaUrl && /^https:\/\/utilityq\.cv/i.test(params.ctaUrl.trim())
+      ? params.ctaUrl.trim()
+      : "https://utilityq.cv";
+  const highlightsHtml =
+    params.highlights && params.highlights.length > 0
+      ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 18px 0; background-color: #ECFDF5; border: 1px solid #A7F3D0; border-radius: 12px;">
+           <tr>
+             <td style="padding: 14px 16px; font-size: 13px; line-height: 1.6; color: #064E3B;">
+               <div style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #047857; margin-bottom: 6px;">Highlights</div>
+               <ul style="margin: 0; padding-left: 18px;">
+                 ${params.highlights
+                   .slice(0, 8)
+                   .map(item => `<li style="margin-bottom: 4px;">${escapeHtml(item.trim())}</li>`)
+                   .join("")}
+               </ul>
+             </td>
+           </tr>
+         </table>`
+      : "";
+
+  const html = renderAuthEmailLayout(
+    `New in UtilityQ: ${safeTitle}`,
+    safeTitle,
+    `<p style="margin: 0 0 18px; font-size: 14.5px; line-height: 1.65; color: #334155;">${safeSummary}</p>
+     ${highlightsHtml}
+     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 24px 0 0;">
+       <tr>
+         <td style="border-radius: 10px; background: linear-gradient(135deg, #059669 0%, #047857 100%); box-shadow: 0 6px 16px -6px rgba(4, 120, 87, 0.45);">
+           <a href="${ctaUrl}" style="display: inline-block; padding: 12px 26px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 10px;">See What's New &rarr;</a>
+         </td>
+       </tr>
+     </table>`,
+    "You're receiving this announcement because you are a registered UtilityQ user or subscribed to product updates.",
+    {
+      label: "New Feature",
+      bg: "rgba(56, 189, 248, 0.2)",
+      color: "#E0F2FE",
+      border: "rgba(125, 211, 252, 0.4)",
+    }
+  );
+  return deliverEmail({
+    to: params.to,
+    subject: `New in UtilityQ: ${params.title.trim().slice(0, 80)}`,
+    html,
+  });
+}
+
 export async function sendPasswordChangeCodeEmail(params: {
   to: string;
   code: string;

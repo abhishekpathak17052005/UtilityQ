@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { router, superadminProcedure } from "../core/trpc";
+import { sendFeatureAnnouncementEmail } from "../email";
+import { requireMongoDb } from "../mongo";
 import {
   getPlatformOverview,
   listPlatformAttendance,
@@ -196,4 +198,59 @@ export const platformRouter = router({
     .mutation(({ input }) =>
       updateCustomerFeedbackStatus(input.id, input.status)
     ),
+  sendFeatureAnnouncement: superadminProcedure
+    .input(
+      z.object({
+        title: z.string().trim().min(3).max(120),
+        summary: z.string().trim().min(10).max(1000),
+        highlights: z.array(z.string().trim().min(2).max(160)).max(8).optional(),
+        ctaUrl: z.string().trim().max(240).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const db = await requireMongoDb();
+      const [activeUsers, subscribers] = await Promise.all([
+        db
+          .collection<{ email?: string }>("users")
+          .find({ status: "active" }, { projection: { email: 1 } })
+          .toArray(),
+        db
+          .collection<{ email?: string }>("newsletterSubscriptions")
+          .find({}, { projection: { email: 1 } })
+          .toArray(),
+      ]);
+
+      const recipients = [
+        ...new Set(
+          [...activeUsers, ...subscribers]
+            .map(row => row.email?.trim().toLowerCase() || "")
+            .filter(
+              email =>
+                Boolean(email) &&
+                email.includes("@") &&
+                !/\.(example|test)$/i.test(email)
+            )
+        ),
+      ];
+
+      let sentCount = 0;
+      let failedCount = 0;
+      for (const email of recipients) {
+        const ok = await sendFeatureAnnouncementEmail({
+          to: email,
+          title: input.title,
+          summary: input.summary,
+          highlights: input.highlights,
+          ctaUrl: input.ctaUrl,
+        });
+        if (ok) sentCount += 1;
+        else failedCount += 1;
+      }
+
+      return {
+        totalRecipients: recipients.length,
+        sentCount,
+        failedCount,
+      };
+    }),
 });

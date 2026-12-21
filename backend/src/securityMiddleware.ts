@@ -68,6 +68,12 @@ export const DEFAULT_RATE_LIMIT_TIERS: RateLimitTier[] = [
     match: req => hasAnyProcedure(req, ["telemetry.submitFeedback"]),
   },
   {
+    name: "newsletter",
+    max: 5,
+    windowMs: 10 * 60 * 1000, // 5 newsletter signups / 10 min / IP
+    match: req => hasAnyProcedure(req, ["system.subscribeUpdates"]),
+  },
+  {
     name: "billing",
     max: 20,
     windowMs: 5 * 60 * 1000, // 20 checkout / sales requests / 5 min / IP
