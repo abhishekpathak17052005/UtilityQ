@@ -323,8 +323,22 @@ export const authRouter = router({
         typeof ctx.req.headers.origin === "string"
           ? ctx.req.headers.origin
           : "";
+      const configuredUrl = (
+        process.env.SITE_URL ||
+        process.env.APP_URL ||
+        process.env.FRONTEND_URL ||
+        originHeader ||
+        "https://utilityq.cv"
+      )
+        .trim()
+        .replace(/\/+$/, "");
+      const isLocalOrigin = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(
+        configuredUrl
+      );
       const appUrl =
-        process.env.APP_URL || process.env.FRONTEND_URL || originHeader || "";
+        process.env.NODE_ENV === "production" && isLocalOrigin
+          ? "https://utilityq.cv"
+          : configuredUrl || "https://utilityq.cv";
       await sendPasswordResetEmail({ to: user.email, appUrl, token });
       return { success: true, delivery: "email" } as const;
     }),

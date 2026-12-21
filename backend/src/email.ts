@@ -71,7 +71,14 @@ export async function sendPasswordResetEmail(params: {
       process.env.SMTP_USER?.trim() &&
       process.env.SMTP_PASS?.trim()
   );
-  const baseUrl = params.appUrl.replace(/\/$/, "");
+  const rawBaseUrl = (params.appUrl || "").trim().replace(/\/+$/, "");
+  const isLocalBase = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])/i.test(
+    rawBaseUrl
+  );
+  const baseUrl =
+    process.env.NODE_ENV === "production" && (!rawBaseUrl || isLocalBase)
+      ? "https://utilityq.cv"
+      : rawBaseUrl || "https://utilityq.cv";
 
   if ((!apiKey && !hasCustomSmtp) || !from || !baseUrl) {
     throw new TRPCError({
