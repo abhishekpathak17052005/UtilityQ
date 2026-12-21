@@ -156,7 +156,8 @@ export default function Expenses({
 
   const openAddModal = () => {
     setEditingExpense(null);
-    const defaultClient = clients[0];
+    const defaultClient =
+      clients.find(c => projects.some(p => p.clientId === c.id)) ?? clients[0];
     const defaultProject = projects.find(p => p.clientId === defaultClient?.id);
     setForm({
       consultantId: user?.consultantId ?? "",

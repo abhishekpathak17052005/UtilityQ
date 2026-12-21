@@ -1157,9 +1157,35 @@ export async function invoiceMetrics(actor: User): Promise<{
 
   const counts = defaultCounts();
 
+  const invoiceIds = invoices.map(inv => inv._id);
+  const paymentAgg =
+    invoiceIds.length > 0
+      ? await collection<InvoicePaymentDocument>(db, "invoicePayments")
+          .aggregate<{ _id: ObjectId; totalPaid: number }>([
+            { $match: { invoiceId: { $in: invoiceIds }, ...orgFilter(actor) } },
+            { $group: { _id: "$invoiceId", totalPaid: { $sum: "$amount" } } },
+          ])
+          .toArray()
+      : [];
+  const paidByInvoiceId = new Map(
+    paymentAgg.map(row => [
+      row._id.toHexString(),
+      Math.round(row.totalPaid * 100) / 100,
+    ])
+  );
+
   for (const inv of invoices) {
     const curr = inv.currency || "USD";
     if (!currencies[curr]) currencies[curr] = defaultCurrencyStats();
+
+    const paidForInvoice = Math.min(
+      inv.total,
+      paidByInvoiceId.get(inv._id.toHexString()) ?? 0
+    );
+    const remainingForInvoice = Math.max(
+      0,
+      Math.round((inv.total - paidForInvoice) * 100) / 100
+    );
 
     if (inv.status === "Draft") {
       counts.draft++;
@@ -1168,9 +1194,10 @@ export async function invoiceMetrics(actor: User): Promise<{
       counts.sent++;
       currencies[curr].counts.sent++;
       currencies[curr].totalInvoiced += inv.total;
-      currencies[curr].totalOutstanding += inv.total;
-      if (inv.dueDate < today) {
-        currencies[curr].totalOverdue += inv.total;
+      currencies[curr].totalPaid += paidForInvoice;
+      currencies[curr].totalOutstanding += remainingForInvoice;
+      if (inv.dueDate < today && remainingForInvoice > 0) {
+        currencies[curr].totalOverdue += remainingForInvoice;
         counts.overdue++;
         currencies[curr].counts.overdue++;
       }
@@ -1183,12 +1210,20 @@ export async function invoiceMetrics(actor: User): Promise<{
       counts.overdue++;
       currencies[curr].counts.overdue++;
       currencies[curr].totalInvoiced += inv.total;
-      currencies[curr].totalOutstanding += inv.total;
-      currencies[curr].totalOverdue += inv.total;
+      currencies[curr].totalPaid += paidForInvoice;
+      currencies[curr].totalOutstanding += remainingForInvoice;
+      currencies[curr].totalOverdue += remainingForInvoice;
     } else if (inv.status === "Cancelled") {
       counts.cancelled++;
       currencies[curr].counts.cancelled++;
     }
+  }
+
+  for (const stats of Object.values(currencies)) {
+    stats.totalInvoiced = Math.round(stats.totalInvoiced * 100) / 100;
+    stats.totalPaid = Math.round(stats.totalPaid * 100) / 100;
+    stats.totalOutstanding = Math.round(stats.totalOutstanding * 100) / 100;
+    stats.totalOverdue = Math.round(stats.totalOverdue * 100) / 100;
   }
 
   return { currencies, counts };

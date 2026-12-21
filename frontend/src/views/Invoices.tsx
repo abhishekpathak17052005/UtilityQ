@@ -1,5 +1,5 @@
 import { BrandMark } from "@/components/BrandMark";
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import {
   FileText,
   Plus,
@@ -256,6 +256,12 @@ export default function Invoices({
         Math.round((paymentInvoice.total - alreadyPaidAmount) * 100) / 100
       )
     : 0;
+
+  // UQ-014: Default payment amount to remaining payable balance after previous payments load
+  useEffect(() => {
+    if (!paymentInvoice || paymentsQuery.isLoading) return;
+    setPayAmount(String(outstandingBalance));
+  }, [paymentInvoice?.id, paymentsQuery.isLoading, outstandingBalance]);
 
   const correctDatesMutation = trpc.invoices.correctDates.useMutation({
     onSuccess: updated => {

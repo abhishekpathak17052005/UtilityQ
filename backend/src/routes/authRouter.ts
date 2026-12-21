@@ -339,7 +339,14 @@ export const authRouter = router({
         process.env.NODE_ENV === "production" && isLocalOrigin
           ? "https://utilityq.cv"
           : configuredUrl || "https://utilityq.cv";
-      await sendPasswordResetEmail({ to: user.email, appUrl, token });
+      try {
+        await sendPasswordResetEmail({ to: user.email, appUrl, token });
+      } catch (err) {
+        console.error(
+          "[Password Reset] Delivery failed (returning uniform response to prevent account enumeration):",
+          err instanceof Error ? err.message : "unknown error"
+        );
+      }
       return { success: true, delivery: "email" } as const;
     }),
   resetPassword: publicProcedure
