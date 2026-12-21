@@ -1,9 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
+import { ObjectId } from "mongodb";
 import { hasPermission } from "./authorization";
-import { assertValidInvoiceDates } from "./invoiceDb";
+import {
+  assertValidInvoiceDates,
+  createInvoice,
+  invoiceMetrics,
+  recordInvoicePayment,
+  updateInvoiceStatus,
+} from "./invoiceDb";
+import {
+  collection,
+  getMongoDb,
+  type ClientDocument,
+} from "./mongo";
 import { createInvoiceInput, generateInvoiceInput } from "./routes/schemas";
+import type { User } from "./types";
 
-describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008)", () => {
+describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008, UQ-012)", () => {
   describe("UQ-001: Invoice date invariant (dueDate >= issueDate)", () => {
     it("accepts dueDate equal to issueDate and after issueDate", () => {
       expect(() =>
@@ -83,6 +96,138 @@ describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008)", () => {
       expect(hasPermission("admin", "expenses.write")).toBe(false);
       expect(hasPermission("admin", "expenses.self")).toBe(false);
       expect(hasPermission("admin", "expenses.approve")).toBe(false);
+    });
+  });
+
+  describe("UQ-012: Partial payment invoice metrics & idempotency", () => {
+    const orgId = new ObjectId();
+    const clientId = new ObjectId();
+    const financeUser: User = {
+      id: new ObjectId().toHexString(),
+      openId: `uq012-${Date.now()}`,
+      name: "Finance Tester",
+      email: "finance@uq012.test",
+      loginMethod: "password",
+      role: "finance",
+      consultantId: null,
+      status: "active",
+      membershipStatus: "active",
+      organizationId: orgId.toHexString(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      lastSignedIn: new Date(),
+    };
+
+    afterAll(async () => {
+      const db = await getMongoDb();
+      if (!db) return;
+      await Promise.all([
+        db.collection("invoices").deleteMany({ organizationId: orgId }),
+        db.collection("invoicePayments").deleteMany({ organizationId: orgId }),
+        db.collection("clients").deleteMany({ organizationId: orgId }),
+        db.collection("auditLogs").deleteMany({ organizationId: orgId }),
+      ]);
+    });
+
+    it("accurately tracks partial payment, remaining balance, duplicate reference and final settlement", async () => {
+      const db = await getMongoDb();
+      if (!db) return;
+
+      const now = new Date();
+      await collection<ClientDocument>(db, "clients").insertOne({
+        _id: clientId,
+        organizationId: orgId,
+        name: "UQ-012 Test Client",
+        clientCode: "UQ012",
+        defaultCurrency: "INR",
+        status: "Active",
+        createdAt: now,
+        updatedAt: now,
+      } as unknown as ClientDocument);
+
+      const inv = await createInvoice(
+        {
+          clientId: clientId.toHexString(),
+          issueDate: "2026-12-20",
+          dueDate: "2027-01-19",
+          currency: "INR",
+          items: [{ description: "Advisory retainer", amount: 10000 }],
+          taxPercent: 0,
+        },
+        financeUser
+      );
+      await updateInvoiceStatus(inv.id, "Sent", financeUser);
+
+      // Partial payment: ₹4,000 of ₹10,000
+      const p1 = await recordInvoicePayment(
+        {
+          invoiceId: inv.id,
+          amount: 4000,
+          currency: "INR",
+          paymentDate: "2026-12-21",
+          method: "bank_transfer",
+          reference: "UTR-PART-001",
+        },
+        financeUser
+      );
+      expect(p1.invoiceStatus).toBe("Sent");
+      expect(p1.totalPaid).toBe(4000);
+      expect(p1.remainingBalance).toBe(6000);
+
+      const midMetrics = await invoiceMetrics(financeUser);
+      expect(midMetrics.currencies.INR.totalInvoiced).toBe(10000);
+      expect(midMetrics.currencies.INR.totalPaid).toBe(4000);
+      expect(midMetrics.currencies.INR.totalOutstanding).toBe(6000);
+
+      // Duplicate reference rejected (case-insensitive normalized)
+      await expect(
+        recordInvoicePayment(
+          {
+            invoiceId: inv.id,
+            amount: 1000,
+            currency: "INR",
+            paymentDate: "2026-12-21",
+            method: "bank_transfer",
+            reference: "utr-part-001",
+          },
+          financeUser
+        )
+      ).rejects.toMatchObject({ code: "CONFLICT" });
+
+      // Overpayment beyond remaining ₹6,000 rejected
+      await expect(
+        recordInvoicePayment(
+          {
+            invoiceId: inv.id,
+            amount: 6001,
+            currency: "INR",
+            paymentDate: "2026-12-22",
+            method: "upi",
+            reference: "UTR-OVER-001",
+          },
+          financeUser
+        )
+      ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+
+      // Final payment settles invoice to Paid
+      const p2 = await recordInvoicePayment(
+        {
+          invoiceId: inv.id,
+          amount: 6000,
+          currency: "INR",
+          paymentDate: "2026-12-22",
+          method: "upi",
+          reference: "UTR-FINAL-002",
+        },
+        financeUser
+      );
+      expect(p2.invoiceStatus).toBe("Paid");
+      expect(p2.remainingBalance).toBe(0);
+
+      const finalMetrics = await invoiceMetrics(financeUser);
+      expect(finalMetrics.currencies.INR.totalInvoiced).toBe(10000);
+      expect(finalMetrics.currencies.INR.totalPaid).toBe(10000);
+      expect(finalMetrics.currencies.INR.totalOutstanding).toBe(0);
     });
   });
 });

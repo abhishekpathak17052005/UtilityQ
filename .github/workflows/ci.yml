@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "fix/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install backend dependencies
+        run: npm --prefix backend install
+
+      - name: Install frontend dependencies
+        run: npm --prefix frontend install --legacy-peer-deps
+
+      - name: Backend TypeScript check
+        run: npm --prefix backend run check
+
+      - name: Frontend TypeScript check
+        run: npm --prefix frontend run check
+
+      - name: Frontend Vitest suite (jsdom + RTL)
+        run: cd frontend && npx vitest run
+
+      - name: Backend unit tests (no DB required)
+        run: cd backend && npx vitest run src/authorization.test.ts src/qaAudit.regression.test.ts src/securityMiddleware.test.ts src/attendanceCalculations.test.ts src/erpDb.validation.test.ts src/consultantSerializer.test.ts src/financialAccess.test.ts src/keepAlive.test.ts src/auth.logout.test.ts --no-file-parallelism
+
+      - name: Backend production build
+        run: npm --prefix backend run build
+
+      - name: Frontend production build
+        run: npm --prefix frontend run build
