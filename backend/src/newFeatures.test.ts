@@ -224,8 +224,8 @@ describe("ERP Workflows: Weekly Grid, Budget Caps, Alerts, Invoicing, Expenses &
 
     // Metrics check
     const expMetrics = await financeCaller.expenses.metrics();
-    expect(expMetrics.approvedTotal).toBeGreaterThanOrEqual(450.75);
-    expect(expMetrics.reimbursableTotal).toBeGreaterThanOrEqual(450.75);
+    expect(expMetrics.currencies.USD.approvedTotal).toBeGreaterThanOrEqual(450.75);
+    expect(expMetrics.currencies.USD.reimbursableTotal).toBeGreaterThanOrEqual(450.75);
   });
 
   // Consultant Work Options & Financial Redaction

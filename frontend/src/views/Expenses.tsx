@@ -119,7 +119,15 @@ export default function Expenses({
   const deleteMutation = trpc.expenses.delete.useMutation();
 
   const expenses = expensesQuery.data?.items ?? [];
+  const [selectedCurrency, setSelectedCurrency] = useState<CurrencyCode>("INR");
   const metrics = metricsQuery.data;
+  const currencyMetrics = metrics?.currencies?.[selectedCurrency] ?? {
+    totalCount: 0,
+    pendingReview: 0,
+    approvedTotal: 0,
+    reimbursableTotal: 0,
+    billableTotal: 0,
+  };
 
   const canApprove = can("expenses.approve");
 
@@ -328,6 +336,65 @@ export default function Expenses({
           }
         />
 
+        {/* Currency Ledger Selector (UQ-021: never combine mixed currencies) */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "12px",
+            marginBottom: "14px",
+          }}
+        >
+          <span
+            style={{
+              fontSize: "12px",
+              fontWeight: 700,
+              color: "#64748B",
+              textTransform: "uppercase",
+              letterSpacing: "0.06em",
+            }}
+          >
+            Expense Ledger Currency
+          </span>
+          <div
+            role="group"
+            aria-label="Expense ledger currency"
+            style={{
+              display: "inline-flex",
+              gap: "6px",
+              padding: "4px",
+              borderRadius: "10px",
+              background: "#F1F5F9",
+              border: "1px solid #E2E8F0",
+            }}
+          >
+            {(["INR", "USD", "EUR", "GBP"] as CurrencyCode[]).map(curr => {
+              const active = selectedCurrency === curr;
+              return (
+                <button
+                  key={curr}
+                  type="button"
+                  onClick={() => setSelectedCurrency(curr)}
+                  style={{
+                    padding: "5px 12px",
+                    borderRadius: "7px",
+                    border: "none",
+                    cursor: "pointer",
+                    fontSize: "12px",
+                    fontWeight: 700,
+                    background: active ? "#047857" : "transparent",
+                    color: active ? "#FFFFFF" : "#475569",
+                  }}
+                >
+                  {curr}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Expense KPI Summary Cards */}
         <section
           className="kpi-grid"
@@ -340,34 +407,44 @@ export default function Expenses({
           <KpiCard
             label="Total Expenses"
             value={metrics ? String(metrics.totalCount) : "—"}
-            detail="Tracked across all engagements"
+            detail={`${currencyMetrics.totalCount} in ${selectedCurrency}`}
             icon={<Receipt size={17} />}
             accent="teal"
           />
           <KpiCard
             label="Pending Review"
             value={metrics ? String(metrics.pendingReview) : "—"}
-            detail="Submitted awaiting finance or manager review"
+            detail={`${currencyMetrics.pendingReview} submitted in ${selectedCurrency}`}
             icon={<AlertCircle size={17} />}
             accent={metrics && metrics.pendingReview > 0 ? "amber" : "teal"}
           />
           <KpiCard
-            label="Approved Reimbursable"
+            label={`Approved Reimbursable (${selectedCurrency})`}
             value={
               metrics
-                ? formatCurrency(metrics.reimbursableTotal, true, "USD")
+                ? formatCurrency(
+                    currencyMetrics.reimbursableTotal,
+                    false,
+                    selectedCurrency
+                  )
                 : "—"
             }
-            detail="Consultant out-of-pocket claims"
+            detail={`Consultant out-of-pocket (${selectedCurrency} only)`}
             icon={<DollarSign size={17} />}
             accent="blue"
           />
           <KpiCard
-            label="Approved Billable"
+            label={`Approved Billable (${selectedCurrency})`}
             value={
-              metrics ? formatCurrency(metrics.billableTotal, true, "USD") : "—"
+              metrics
+                ? formatCurrency(
+                    currencyMetrics.billableTotal,
+                    false,
+                    selectedCurrency
+                  )
+                : "—"
             }
-            detail="Eligible to invoice to clients"
+            detail={`Eligible to invoice (${selectedCurrency} only)`}
             icon={<FileCheck size={17} />}
             accent="navy"
           />

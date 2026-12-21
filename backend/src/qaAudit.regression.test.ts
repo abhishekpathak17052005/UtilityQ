@@ -311,4 +311,83 @@ describe("QA Audit Regression Suite (UQ-001, UQ-002, UQ-008, UQ-012)", () => {
       ).rejects.toMatchObject({ code: "FORBIDDEN" });
     });
   });
+
+  describe("UQ-021: Multi-currency expense metrics segregation", () => {
+    const orgId = new ObjectId();
+    const financeUser: User = {
+      id: new ObjectId().toHexString(),
+      openId: `uq021-${Date.now()}`,
+      name: "Finance UQ-021",
+      email: "finance@uq021.test",
+      loginMethod: "password",
+      role: "finance",
+      consultantId: null,
+      status: "active",
+      membershipStatus: "active",
+      organizationId: orgId.toHexString(),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      lastSignedIn: new Date(),
+    };
+
+    afterAll(async () => {
+      const db = await getMongoDb();
+      if (!db) return;
+      await db.collection("expenses").deleteMany({ organizationId: orgId });
+    });
+
+    it("keeps approved INR 18,500 and USD 200 strictly separated", async () => {
+      const db = await getMongoDb();
+      if (!db) throw new Error("MongoDB test instance required for UQ-021 test.");
+
+      const now = new Date();
+      await db.collection("expenses").insertMany([
+        {
+          _id: new ObjectId(),
+          organizationId: orgId,
+          consultantId: new ObjectId(),
+          clientId: new ObjectId(),
+          projectId: new ObjectId(),
+          expenseDate: "2026-12-20",
+          category: "Travel",
+          description: "INR flight claim",
+          amount: 18500,
+          currency: "INR",
+          isBillable: true,
+          isReimbursable: true,
+          status: "Approved",
+          createdBy: new ObjectId(),
+          createdAt: now,
+          updatedAt: now,
+        },
+        {
+          _id: new ObjectId(),
+          organizationId: orgId,
+          consultantId: new ObjectId(),
+          clientId: new ObjectId(),
+          projectId: new ObjectId(),
+          expenseDate: "2026-12-21",
+          category: "Software",
+          description: "USD SaaS license",
+          amount: 200,
+          currency: "USD",
+          isBillable: false,
+          isReimbursable: true,
+          status: "Approved",
+          createdBy: new ObjectId(),
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]);
+
+      const metrics = await getExpenseMetrics(financeUser);
+      expect(metrics.totalCount).toBe(2);
+      expect(metrics.currencies.INR.approvedTotal).toBe(18500);
+      expect(metrics.currencies.INR.reimbursableTotal).toBe(18500);
+      expect(metrics.currencies.INR.billableTotal).toBe(18500);
+      expect(metrics.currencies.USD.approvedTotal).toBe(200);
+      expect(metrics.currencies.USD.reimbursableTotal).toBe(200);
+      expect(metrics.currencies.USD.billableTotal).toBe(0);
+    });
+  });
 });

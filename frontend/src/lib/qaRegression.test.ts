@@ -6,6 +6,7 @@ import {
   sumByCurrency,
 } from "./money";
 import { roleHasPermission } from "../contexts/AuthContext";
+import { formatCurrency } from "./calculations";
 
 describe("Frontend QA Regression Suite", () => {
   describe("UQ-003: Strict money formatting & currency separation", () => {
@@ -69,6 +70,15 @@ describe("Frontend QA Regression Suite", () => {
       expect(outstandingBalance).toBe(6000);
       expect(6000 <= outstandingBalance).toBe(true);
       expect(6001 <= outstandingBalance).toBe(false);
+    });
+  });
+
+  describe("UQ-021: Expense INR formatting integrity", () => {
+    it("displays approved INR 18,500 as ₹18,500 rather than $18.5K", () => {
+      const formatted = formatCurrency(18500, false, "INR");
+      expect(formatted).toContain("₹");
+      expect(formatted).not.toContain("$");
+      expect(formatted).toMatch(/18,?500/);
     });
   });
 });

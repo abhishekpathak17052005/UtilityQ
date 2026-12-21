@@ -567,25 +567,48 @@ export async function getExpenseMetrics(actor: User) {
     .find(filter)
     .toArray();
 
+  const emptyBucket = () => ({
+    totalCount: 0,
+    pendingReview: 0,
+    approvedTotal: 0,
+    reimbursableTotal: 0,
+    billableTotal: 0,
+  });
+
+  const currencies: Record<CurrencyCode, ReturnType<typeof emptyBucket>> = {
+    USD: emptyBucket(),
+    INR: emptyBucket(),
+    EUR: emptyBucket(),
+    GBP: emptyBucket(),
+  };
+
   let pendingReview = 0;
-  let approvedTotal = 0;
-  let reimbursableTotal = 0;
-  let billableTotal = 0;
 
   for (const exp of expenses) {
-    if (exp.status === "Submitted") pendingReview += 1;
-    if (exp.status === "Approved") {
-      approvedTotal += exp.amount;
-      if (exp.isReimbursable) reimbursableTotal += exp.amount;
-      if (exp.isBillable) billableTotal += exp.amount;
+    const curr: CurrencyCode = exp.currency || "USD";
+    if (!currencies[curr]) currencies[curr] = emptyBucket();
+    currencies[curr].totalCount += 1;
+
+    if (exp.status === "Submitted") {
+      pendingReview += 1;
+      currencies[curr].pendingReview += 1;
     }
+    if (exp.status === "Approved") {
+      currencies[curr].approvedTotal += exp.amount;
+      if (exp.isReimbursable) currencies[curr].reimbursableTotal += exp.amount;
+      if (exp.isBillable) currencies[curr].billableTotal += exp.amount;
+    }
+  }
+
+  for (const bucket of Object.values(currencies)) {
+    bucket.approvedTotal = Math.round(bucket.approvedTotal * 100) / 100;
+    bucket.reimbursableTotal = Math.round(bucket.reimbursableTotal * 100) / 100;
+    bucket.billableTotal = Math.round(bucket.billableTotal * 100) / 100;
   }
 
   return {
     totalCount: expenses.length,
     pendingReview,
-    approvedTotal: Math.round(approvedTotal * 100) / 100,
-    reimbursableTotal: Math.round(reimbursableTotal * 100) / 100,
-    billableTotal: Math.round(billableTotal * 100) / 100,
+    currencies,
   };
 }
