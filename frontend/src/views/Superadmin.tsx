@@ -1649,89 +1649,67 @@ export default function Superadmin({
                       </button>
                     }
                   />
-                  <div style={{ overflowX: "auto" }}>
-                    <table className="data-table" style={{ width: "100%" }}>
-                      <thead>
-                        <tr>
-                          <th>Time</th>
-                          <th>Source</th>
-                          <th>Path</th>
-                          <th>Message</th>
-                          <th>Status</th>
-                          <th style={{ textAlign: "right" }}>Action</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {data.reliability.recentErrors.length === 0 ? (
-                          <tr>
-                            <td colSpan={6}>
-                              <div className="sa-empty">
-                                <div className="sa-empty-icon">
-                                  <CheckCircle2 size={22} />
-                                </div>
-                                <strong>All systems operating smoothly</strong>
-                                <span>
-                                  Zero runtime errors have been logged.
-                                </span>
-                              </div>
-                            </td>
-                          </tr>
-                        ) : (
-                          data.reliability.recentErrors.map(err => (
-                            <tr key={err.id}>
-                              <td style={{ whiteSpace: "nowrap" }}>
-                                {formatDateTime(err.createdAt)}
-                              </td>
-                              <td>
-                                <span className="sa-pill is-rose">
-                                  {err.source}
-                                </span>
-                              </td>
-                              <td>
-                                <span className="sa-path-chip">
-                                  {err.path ?? "—"}
-                                </span>
-                              </td>
-                              <td
-                                style={{
-                                  maxWidth: "340px",
-                                  wordBreak: "break-word",
-                                }}
+                  {data.reliability.recentErrors.length === 0 ? (
+                    <div className="sa-empty">
+                      <div className="sa-empty-icon">
+                        <CheckCircle2 size={22} />
+                      </div>
+                      <strong>All systems operating smoothly</strong>
+                      <span>Zero runtime errors have been logged.</span>
+                    </div>
+                  ) : (
+                    <div className="sa-error-list">
+                      {data.reliability.recentErrors.map(err => (
+                        <article
+                          key={err.id}
+                          className={`sa-error-card ${
+                            err.resolved ? "is-resolved" : "is-open"
+                          }`}
+                        >
+                          <div className="sa-error-top">
+                            <div className="sa-error-meta">
+                              <span
+                                className={`sa-pill ${
+                                  err.resolved ? "is-emerald" : "is-rose"
+                                }`}
                               >
-                                {err.message}
-                              </td>
-                              <td>
-                                <StatusBadge
-                                  tone={err.resolved ? "success" : "danger"}
+                                {err.source}
+                              </span>
+                              <span className="sa-path-chip">
+                                {err.path ?? "—"}
+                              </span>
+                              <span className="sa-error-time">
+                                {formatDateTime(err.createdAt)}
+                              </span>
+                            </div>
+                            <div className="sa-error-actions">
+                              <StatusBadge
+                                tone={err.resolved ? "success" : "danger"}
+                              >
+                                {err.resolved ? "Resolved" : "Open"}
+                              </StatusBadge>
+                              {!err.resolved && (
+                                <button
+                                  type="button"
+                                  disabled={resolveErrorMutation.isPending}
+                                  onClick={() =>
+                                    resolveErrorMutation.mutate({
+                                      id: err.id,
+                                    })
+                                  }
+                                  className="sa-btn sa-btn-outline"
+                                  style={{ padding: "5px 12px" }}
                                 >
-                                  {err.resolved ? "Resolved" : "Open"}
-                                </StatusBadge>
-                              </td>
-                              <td style={{ textAlign: "right" }}>
-                                {!err.resolved ? (
-                                  <button
-                                    type="button"
-                                    disabled={resolveErrorMutation.isPending}
-                                    onClick={() =>
-                                      resolveErrorMutation.mutate({
-                                        id: err.id,
-                                      })
-                                    }
-                                    className="sa-btn sa-btn-outline"
-                                    style={{ padding: "5px 10px" }}
-                                  >
-                                    Resolve
-                                  </button>
-                                ) : (
-                                  <span style={{ color: "#94a3b8" }}>—</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
+                                  Resolve
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          <p className="sa-error-message">{err.message}</p>
+                        </article>
+                      ))}
+                    </div>
+                  )}
                 </section>
               </>
             )}

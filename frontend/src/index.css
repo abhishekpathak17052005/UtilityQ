@@ -12976,14 +12976,88 @@ textarea {
 .data-table td:last-child {
   position: sticky;
   right: 0;
-  background: inherit;
+  background: #ffffff;
   z-index: 2;
-  box-shadow: -6px 0 12px -10px rgba(15, 23, 42, 0.16);
+  box-shadow: -8px 0 14px -10px rgba(15, 23, 42, 0.22);
+}
+
+.data-table tbody tr:hover td:last-child {
+  background: #f8fafc;
 }
 
 .data-table thead th:last-child {
   background: #f8fafc;
   z-index: 3;
+}
+
+/* Superadmin Recent Runtime Errors Card Feed */
+.sa-error-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 24px 20px;
+}
+
+.sa-error-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-left: 4px solid #e11d48;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.sa-error-card.is-resolved {
+  border-left-color: #059669;
+  background: #fafcfb;
+}
+
+.sa-error-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 8px 20px -14px rgba(15, 23, 42, 0.2);
+  transform: translateY(-1px);
+}
+
+.sa-error-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.sa-error-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sa-error-time {
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+  white-space: nowrap;
+}
+
+.sa-error-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sa-error-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #1e293b;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .data-table tbody tr {
