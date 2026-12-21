@@ -153,8 +153,13 @@ export async function sendPasswordResetEmail(params: {
         greetingTimeout: 10000,
         socketTimeout: 15000,
       });
+      const smtpUser = process.env.SMTP_USER!.trim();
+      const smtpFrom =
+        from && !/onboarding@resend\.dev/i.test(from)
+          ? from
+          : `UtilityQ <${smtpUser}>`;
       await transporter.sendMail({
-        from,
+        from: smtpFrom,
         to: params.to,
         subject: "Reset your UtilityQ password",
         html,
@@ -173,10 +178,13 @@ export async function sendPasswordResetEmail(params: {
 
   if (!sent) {
     if (resendStatus === 403) {
+      console.error(
+        "[Email Config] Resend returned 403. Verify your sender domain (e.g. utilityq.cv) and set AUTH_EMAIL_FROM=UtilityQ <no-reply@utilityq.cv> or configure SMTP_HOST/SMTP_USER/SMTP_PASS."
+      );
       throw new TRPCError({
-        code: "FORBIDDEN",
+        code: "INTERNAL_SERVER_ERROR",
         message:
-          "Resend rejected this email. Verify the sender domain and API key permissions. Configure AUTH_EMAIL_FROM with an address on your verified domain (or SMTP_HOST/SMTP_USER/SMTP_PASS) for regular delivery.",
+          "Password reset emails are temporarily unavailable while sender verification is being completed. Please contact your administrator or try again shortly.",
       });
     }
     throw new TRPCError({
