@@ -8,6 +8,7 @@ import {
   type MongoUser,
 } from "./mongo";
 import type { MongoSubscriptionPayment } from "./subscriptionDb";
+import { sendErrorIncidentEmail } from "./email";
 
 export type IntegrationState =
   | "not_configured"
@@ -547,6 +548,61 @@ export async function recordPageView(input: {
   return { ok: true as const };
 }
 
+const ERROR_ALERT_COOLDOWN_MS = 5 * 60 * 1000;
+const lastErrorAlertBySig = new Map<string, number>();
+
+async function notifyAdminOfError(params: {
+  source: "backend" | "frontend";
+  message: string;
+  path?: string | null;
+  statusCode?: number | null;
+  occurredAt: Date;
+}) {
+  if (process.env.NODE_ENV === "test") return;
+  // Avoid recursive email alerts when the failure itself is email delivery.
+  if (
+    params.path?.includes("auth.requestPasswordReset") &&
+    /email|resend|smtp/i.test(params.message)
+  ) {
+    return;
+  }
+
+  const sig = `${params.source}:${params.path ?? ""}:${params.message.slice(0, 120)}`;
+  const nowMs = Date.now();
+  const prevMs = lastErrorAlertBySig.get(sig) ?? 0;
+  if (nowMs - prevMs < ERROR_ALERT_COOLDOWN_MS) return;
+  lastErrorAlertBySig.set(sig, nowMs);
+  if (lastErrorAlertBySig.size > 500) {
+    const oldest = lastErrorAlertBySig.keys().next().value;
+    if (oldest) lastErrorAlertBySig.delete(oldest);
+  }
+
+  let recipient = (
+    process.env.ALERT_ADMIN_EMAIL ||
+    process.env.ERROR_ALERT_EMAIL ||
+    process.env.SUPERADMIN_EMAIL ||
+    ""
+  ).trim();
+
+  if (!recipient) {
+    try {
+      const db = await requireMongoDb();
+      const superadmin = await collection<MongoUser>(db, "users").findOne(
+        { role: "superadmin", status: "active" },
+        { projection: { email: 1 } }
+      );
+      recipient = superadmin?.email?.trim() || "";
+    } catch {
+      return;
+    }
+  }
+
+  if (!recipient) return;
+  await sendErrorIncidentEmail({ to: recipient, ...params }).catch(
+    () => undefined
+  );
+}
+
 export async function recordErrorLog(input: {
   source: "backend" | "frontend";
   message: string;
@@ -556,6 +612,7 @@ export async function recordErrorLog(input: {
 }) {
   try {
     const db = await requireMongoDb();
+    const occurredAt = new Date();
     await collection<ErrorLogDoc>(db, "errorLogs").insertOne({
       _id: new ObjectId(),
       source: input.source,
@@ -565,7 +622,14 @@ export async function recordErrorLog(input: {
       statusCode: input.statusCode ?? null,
       resolved: false,
       resolvedAt: null,
-      createdAt: new Date(),
+      createdAt: occurredAt,
+    });
+    void notifyAdminOfError({
+      source: input.source,
+      message: input.message,
+      path: input.path,
+      statusCode: input.statusCode,
+      occurredAt,
     });
   } catch {
     // Telemetry logging must never crash application requests.

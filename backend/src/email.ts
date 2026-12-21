@@ -202,6 +202,123 @@ export async function sendPasswordResetEmail(params: {
   }
 }
 
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * Sends a runtime error incident alert email to the platform admin/superadmin.
+ * Uses Resend (or custom SMTP fallback). Never throws so request handling is unaffected.
+ */
+export async function sendErrorIncidentEmail(params: {
+  to: string;
+  source: "backend" | "frontend";
+  message: string;
+  path?: string | null;
+  statusCode?: number | null;
+  occurredAt: Date;
+}): Promise<boolean> {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = authEmailSender();
+  const hasCustomSmtp = Boolean(
+    process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASS?.trim()
+  );
+  if ((!apiKey && !hasCustomSmtp) || !from || !params.to) {
+    return false;
+  }
+
+  const safePath = escapeHtml(params.path || "unknown");
+  const safeMessage = escapeHtml(params.message.slice(0, 600));
+  const safeTime = escapeHtml(params.occurredAt.toISOString());
+  const subject = `[UtilityQ Alert] ${params.source.toUpperCase()} error on ${params.path || "app"}`;
+  const consoleUrl = "https://utilityq.cv/superadmin";
+
+  const html = renderAuthEmailLayout(
+    subject,
+    "Runtime Error Incident Detected",
+    `<p style="margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #10201D;">A runtime error was automatically captured in UtilityQ:</p>
+     <div style="margin: 0 0 20px; padding: 14px 16px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; font-size: 13px; color: #7F1D1D;">
+       <p style="margin: 0 0 6px;"><strong>Source:</strong> ${escapeHtml(params.source)}</p>
+       <p style="margin: 0 0 6px;"><strong>Path:</strong> <code style="font-family: monospace;">${safePath}</code></p>
+       ${params.statusCode ? `<p style="margin: 0 0 6px;"><strong>Status:</strong> ${params.statusCode}</p>` : ""}
+       <p style="margin: 0 0 6px;"><strong>Time (UTC):</strong> ${safeTime}</p>
+       <p style="margin: 8px 0 0;"><strong>Message:</strong><br/>${safeMessage}</p>
+     </div>
+     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 24px 0;">
+       <tr>
+         <td style="border-radius: 10px; background-color: #047857;">
+           <a href="${consoleUrl}" style="display: inline-block; padding: 12px 26px; font-size: 14px; font-weight: 650; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Open Superadmin Console</a>
+         </td>
+       </tr>
+     </table>`,
+    "Duplicate alerts for the same error signature are throttled for 5 minutes to prevent inbox flooding."
+  );
+
+  if (apiKey) {
+    try {
+      const response = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        signal: AbortSignal.timeout(8000),
+        body: JSON.stringify({
+          from,
+          to: [params.to],
+          subject,
+          html,
+        }),
+      });
+      if (response.ok) return true;
+    } catch {
+      // Fall through to custom SMTP if configured
+    }
+  }
+
+  if (hasCustomSmtp) {
+    try {
+      const smtpHost = process.env.SMTP_HOST!.trim();
+      const smtpPort = Number(process.env.SMTP_PORT || 465);
+      const smtpUser = process.env.SMTP_USER!.trim();
+      const smtpFrom =
+        from && !/onboarding@resend\.dev/i.test(from)
+          ? from
+          : `UtilityQ <${smtpUser}>`;
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: process.env.SMTP_SECURE
+          ? process.env.SMTP_SECURE === "true"
+          : smtpPort === 465,
+        auth: { user: smtpUser, pass: process.env.SMTP_PASS!.trim() },
+        connectionTimeout: 8000,
+        greetingTimeout: 8000,
+        socketTimeout: 12000,
+      });
+      await transporter.sendMail({
+        from: smtpFrom,
+        to: params.to,
+        subject,
+        html,
+      });
+      transporter.close();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
 export async function sendPasswordChangeCodeEmail(params: {
   to: string;
   code: string;
