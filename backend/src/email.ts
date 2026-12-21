@@ -15,8 +15,15 @@ function renderAuthEmailLayout(
   title: string,
   heading: string,
   bodyHtml: string,
-  securityNote: string
+  securityNote: string,
+  badge?: { label: string; bg: string; color: string; border: string }
 ) {
+  const pill = badge ?? {
+    label: "Security",
+    bg: "rgba(16, 185, 129, 0.18)",
+    color: "#A7F3D0",
+    border: "rgba(167, 243, 208, 0.35)",
+  };
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -24,31 +31,69 @@ function renderAuthEmailLayout(
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${title}</title>
 </head>
-<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #F7F9F8; color: #10201D;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F7F9F8; padding: 40px 20px;">
+<body style="margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; background-color: #F1F5F9; color: #0F172A; -webkit-font-smoothing: antialiased;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #F1F5F9; padding: 40px 16px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; background-color: #FFFFFF; border-radius: 16px; box-shadow: 0 4px 16px rgba(7, 27, 24, 0.08); overflow: hidden;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="width: 100%; max-width: 600px; background-color: #FFFFFF; border-radius: 18px; border: 1px solid #E2E8F0; box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12); overflow: hidden;">
           <tr>
-            <td style="background: linear-gradient(135deg, #071B18 0%, #0B2F28 100%); padding: 40px 40px 32px; text-align: center;">
-              <h1 style="margin: 0; font-size: 24px; font-weight: 750; color: #FFFFFF; letter-spacing: 0.12em;">UtilityQ</h1>
-              <p style="margin: 8px 0 0; font-size: 11px; font-weight: 600; color: #7FD4B5; letter-spacing: 0.08em; text-transform: uppercase;">Operations OS</p>
+            <td style="height: 4px; background: linear-gradient(90deg, #10B981 0%, #047857 55%, #0D9488 100%); font-size: 0; line-height: 0;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td style="background: linear-gradient(135deg, #042F2E 0%, #064E3B 65%, #047857 100%); padding: 26px 36px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="left" valign="middle">
+                    <table role="presentation" cellpadding="0" cellspacing="0">
+                      <tr>
+                        <td valign="middle" style="padding-right: 12px;">
+                          <div style="width: 34px; height: 34px; border-radius: 9px; background: linear-gradient(135deg, #34D399 0%, #059669 100%); color: #042F2E; font-size: 16px; font-weight: 900; line-height: 34px; text-align: center;">U</div>
+                        </td>
+                        <td valign="middle">
+                          <div style="font-size: 19px; font-weight: 800; color: #FFFFFF; letter-spacing: 0.02em; line-height: 1.15;">UtilityQ</div>
+                          <div style="font-size: 10px; font-weight: 700; color: #A7F3D0; letter-spacing: 0.14em; text-transform: uppercase; margin-top: 2px;">Operations OS</div>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td align="right" valign="middle">
+                    <span style="display: inline-block; padding: 5px 11px; border-radius: 999px; background-color: ${pill.bg}; border: 1px solid ${pill.border}; color: ${pill.color}; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; white-space: nowrap;">${pill.label}</span>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
-            <td style="padding: 44px 40px;">
-              <h2 style="margin: 0 0 16px; font-size: 20px; font-weight: 700; color: #071B18;">${heading}</h2>
+            <td style="padding: 36px 36px 32px;">
+              <h2 style="margin: 0 0 12px; font-size: 22px; font-weight: 800; color: #0F172A; letter-spacing: -0.02em; line-height: 1.3;">${heading}</h2>
               ${bodyHtml}
-              <div style="margin-top: 32px; padding: 16px; background-color: #FFF9F5; border-left: 3px solid #F79009; border-radius: 8px; text-align: left;">
-                <p style="margin: 0; font-size: 13px; font-weight: 600; color: #7A6651;">Security Notice</p>
-                <p style="margin: 8px 0 0; font-size: 13px; line-height: 1.5; color: #7A6651;">${securityNote}</p>
-              </div>
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top: 28px; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-left: 3px solid #059669; border-radius: 10px;">
+                <tr>
+                  <td style="padding: 14px 16px;">
+                    <p style="margin: 0; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #065F46;">Security Notice</p>
+                    <p style="margin: 6px 0 0; font-size: 12.5px; line-height: 1.55; color: #475569;">${securityNote}</p>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
           <tr>
-            <td style="padding: 24px 40px; background-color: #F8FBF9; border-top: 1px solid #E8F0EB; text-align: center;">
-              <p style="margin: 0 0 8px; font-size: 12px; color: #6B9B88; font-weight: 500;">UtilityQ Operations OS</p>
-              <p style="margin: 0; font-size: 11px; color: #8FB5A3;">Consulting operations & billing workspace</p>
+            <td style="padding: 20px 36px; background-color: #F8FAFC; border-top: 1px solid #E2E8F0;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="left" style="font-size: 11.5px; color: #64748B;">
+                    <strong style="color: #334155;">UtilityQ Operations OS</strong> &middot; Consulting &amp; Billing Platform
+                  </td>
+                  <td align="right" style="font-size: 11.5px;">
+                    <a href="https://utilityq.cv" style="color: #047857; font-weight: 700; text-decoration: none;">utilityq.cv</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="2" style="padding-top: 6px; font-size: 11px; color: #94A3B8;">
+                    Automated system notification &middot; Please do not reply directly to this email.
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
         </table>
@@ -90,18 +135,30 @@ export async function sendPasswordResetEmail(params: {
   const resetUrl = `${baseUrl}/?resetToken=${encodeURIComponent(params.token)}`;
   const html = renderAuthEmailLayout(
     "Reset your UtilityQ password",
-    "Reset Your Password",
-    `<p style="margin: 0 0 24px; font-size: 15px; line-height: 1.6; color: #10201D;">We received a request to reset your UtilityQ password. Click the button below to choose a new password:</p>
-     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 32px 0;">
+    "Reset your password",
+    `<p style="margin: 0 0 22px; font-size: 14.5px; line-height: 1.65; color: #334155;">We received a request to reset the password for your UtilityQ account. Click the button below to choose a new password.</p>
+     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 26px 0;">
        <tr>
-         <td style="border-radius: 10px; background-color: #0FA968;">
-           <a href="${resetUrl}" style="display: inline-block; padding: 14px 32px; font-size: 14px; font-weight: 650; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Reset Password</a>
+         <td style="border-radius: 10px; background: linear-gradient(135deg, #059669 0%, #047857 100%); box-shadow: 0 6px 16px -6px rgba(4, 120, 87, 0.45);">
+           <a href="${resetUrl}" style="display: inline-block; padding: 13px 28px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Reset Password &rarr;</a>
          </td>
        </tr>
      </table>
-     <p style="margin: 24px 0 8px; font-size: 13px; line-height: 1.6; color: #6B7C78;">Or copy and paste this link into your browser:</p>
-     <p style="margin: 0 0 24px; padding: 12px 16px; background-color: #F8FBF9; border: 1px solid #E0EBE5; border-radius: 8px; font-size: 12px; color: #0FA968; word-break: break-all;">${resetUrl}</p>`,
-    "This link expires in 1 hour. If you did not request a password reset, please ignore this email or contact your administrator if you have concerns."
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 20px 0 0; background-color: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 10px;">
+       <tr>
+         <td style="padding: 12px 14px;">
+           <div style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #64748B; margin-bottom: 5px;">Direct link</div>
+           <a href="${resetUrl}" style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #047857; word-break: break-all; text-decoration: none;">${resetUrl}</a>
+         </td>
+       </tr>
+     </table>`,
+    "This link is single-use and expires in 1 hour. If you did not request a password reset, you can safely ignore this email.",
+    {
+      label: "Password Reset",
+      bg: "rgba(52, 211, 153, 0.2)",
+      color: "#D1FAE5",
+      border: "rgba(167, 243, 208, 0.4)",
+    }
   );
 
   let sent = false;
@@ -242,23 +299,54 @@ export async function sendErrorIncidentEmail(params: {
 
   const html = renderAuthEmailLayout(
     subject,
-    "Runtime Error Incident Detected",
-    `<p style="margin: 0 0 18px; font-size: 14px; line-height: 1.6; color: #10201D;">A runtime error was automatically captured in UtilityQ:</p>
-     <div style="margin: 0 0 20px; padding: 14px 16px; border-radius: 10px; background: #FEF2F2; border: 1px solid #FECACA; font-size: 13px; color: #7F1D1D;">
-       <p style="margin: 0 0 6px;"><strong>Source:</strong> ${escapeHtml(params.source)}</p>
-       <p style="margin: 0 0 6px;"><strong>Path:</strong> <code style="font-family: monospace;">${safePath}</code></p>
-       ${params.statusCode ? `<p style="margin: 0 0 6px;"><strong>Status:</strong> ${params.statusCode}</p>` : ""}
-       <p style="margin: 0 0 6px;"><strong>Time (UTC):</strong> ${safeTime}</p>
-       <p style="margin: 8px 0 0;"><strong>Message:</strong><br/>${safeMessage}</p>
-     </div>
-     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 24px 0;">
+    "Runtime error incident detected",
+    `<p style="margin: 0 0 20px; font-size: 14.5px; line-height: 1.6; color: #334155;">UtilityQ automatically captured a runtime error requiring platform administrator attention.</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; margin-bottom: 16px;">
        <tr>
-         <td style="border-radius: 10px; background-color: #047857;">
-           <a href="${consoleUrl}" style="display: inline-block; padding: 12px 26px; font-size: 14px; font-weight: 650; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Open Superadmin Console</a>
+         <td style="padding: 11px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B; width: 34%;">Source</td>
+         <td style="padding: 11px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 12.5px; font-weight: 700; color: #0F172A; text-transform: uppercase;">
+           <span style="display: inline-block; padding: 2px 9px; border-radius: 999px; background-color: #FFF1F2; color: #BE123C; border: 1px solid #FECDD3; font-size: 11px;">${escapeHtml(params.source)}</span>
+         </td>
+       </tr>
+       ${
+         params.statusCode
+           ? `<tr>
+         <td style="padding: 11px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B;">HTTP Status</td>
+         <td style="padding: 11px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 12.5px; font-weight: 800; color: #BE123C;">${params.statusCode}</td>
+       </tr>`
+           : ""
+       }
+       <tr>
+         <td style="padding: 11px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B;">Endpoint Path</td>
+         <td style="padding: 11px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #0F172A; word-break: break-all;">${safePath}</td>
+       </tr>
+       <tr>
+         <td style="padding: 11px 14px; background-color: #F8FAFC; font-size: 11.5px; font-weight: 700; color: #64748B;">Occurred (UTC)</td>
+         <td style="padding: 11px 14px; background-color: #FFFFFF; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: #475569;">${safeTime}</td>
+       </tr>
+     </table>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #FFF1F2; border: 1px solid #FECDD3; border-left: 4px solid #E11D48; border-radius: 10px;">
+       <tr>
+         <td style="padding: 14px 16px;">
+           <div style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #9F1239; margin-bottom: 6px;">Error Message</div>
+           <div style="font-size: 13px; line-height: 1.55; color: #4C0519; word-break: break-word;">${safeMessage}</div>
+         </td>
+       </tr>
+     </table>
+     <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 26px 0 0;">
+       <tr>
+         <td style="border-radius: 10px; background: linear-gradient(135deg, #059669 0%, #047857 100%); box-shadow: 0 6px 16px -6px rgba(4, 120, 87, 0.45);">
+           <a href="${consoleUrl}" style="display: inline-block; padding: 12px 26px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 10px;">Open Superadmin Console &rarr;</a>
          </td>
        </tr>
      </table>`,
-    "Duplicate alerts for the same error signature are throttled for 5 minutes to prevent inbox flooding."
+    "Duplicate alerts for the same error signature are throttled for 5 minutes to prevent inbox flooding. This alert is sent exclusively to the platform administrator.",
+    {
+      label: "Incident Alert",
+      bg: "rgba(251, 113, 133, 0.22)",
+      color: "#FFE4E6",
+      border: "rgba(253, 164, 175, 0.45)",
+    }
   );
 
   if (apiKey) {
@@ -345,13 +433,24 @@ export async function sendPasswordChangeCodeEmail(params: {
 
   const html = renderAuthEmailLayout(
     "Your UtilityQ verification code",
-    "Password Change Code",
-    `<p style="margin: 0 0 32px; font-size: 15px; line-height: 1.6; color: #10201D;">Enter this verification code to complete your password change:</p>
-     <div style="margin: 32px 0; padding: 24px; background: linear-gradient(135deg, #E8F7F0 0%, #F0F9F5 100%); border: 2px solid #0FA968; border-radius: 12px; text-align: center;">
-       <p style="margin: 0; font-size: 38px; font-weight: 800; color: #0FA968; letter-spacing: 12px; font-variant-numeric: tabular-nums;">${params.code}</p>
-     </div>
-     <p style="margin: 24px 0 0; font-size: 13px; line-height: 1.6; color: #6B7C78;">This code is valid for <strong style="color: #071B18;">10 minutes</strong>.</p>`,
-    "If you did not request this code, please ignore this email or contact your administrator immediately if you have concerns about your account security."
+    "Verification code",
+    `<p style="margin: 0 0 22px; font-size: 14.5px; line-height: 1.6; color: #334155;">Enter the six-digit verification code below to confirm your password change:</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 22px 0; background: linear-gradient(135deg, #ECFDF5 0%, #F0FDFA 100%); border: 1.5px solid #6EE7B7; border-radius: 14px;">
+       <tr>
+         <td align="center" style="padding: 24px 16px;">
+           <div style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #047857; margin-bottom: 8px;">One-Time Code</div>
+           <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 36px; font-weight: 800; color: #064E3B; letter-spacing: 10px; font-variant-numeric: tabular-nums;">${escapeHtml(params.code)}</div>
+           <div style="font-size: 12px; color: #065F46; margin-top: 10px; font-weight: 600;">Expires in 10 minutes</div>
+         </td>
+       </tr>
+     </table>`,
+    "Never share this code with anyone. If you did not request a password change, ignore this email and review your account security.",
+    {
+      label: "Verification",
+      bg: "rgba(56, 189, 248, 0.2)",
+      color: "#E0F2FE",
+      border: "rgba(125, 211, 252, 0.4)",
+    }
   );
 
   try {
