@@ -8314,7 +8314,7 @@ textarea {
 
 .project-directory-table {
   width: 100%;
-  min-width: 900px;
+  min-width: 860px;
   table-layout: fixed;
 }
 
@@ -8329,27 +8329,32 @@ textarea {
 }
 
 .project-directory-table th:nth-child(1) {
-  width: 16%;
+  width: 17%;
 }
 
 .project-directory-table th:nth-child(2) {
-  width: 13%;
-}
-
-.project-directory-table th:nth-child(3) {
-  width: 16%;
-}
-
-.project-directory-table th:nth-child(4) {
-  width: 23%;
-}
-
-.project-directory-table th:nth-child(5) {
   width: 12%;
 }
 
+.project-directory-table th:nth-child(3) {
+  width: 9%;
+}
+
+.project-directory-table th:nth-child(4) {
+  width: 17%;
+}
+
+.project-directory-table th:nth-child(5) {
+  width: 18%;
+}
+
 .project-directory-table th:nth-child(6) {
-  width: 20%;
+  width: 9%;
+  text-align: left;
+}
+
+.project-directory-table th:nth-child(7) {
+  width: 18%;
   text-align: right;
 }
 
@@ -8368,7 +8373,8 @@ textarea {
   text-overflow: ellipsis;
 }
 
-.project-directory-table td:nth-child(6) {
+.project-directory-table td:nth-child(6),
+.project-directory-table td:nth-child(7) {
   overflow: visible;
 }
 

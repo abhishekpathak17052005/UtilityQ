@@ -753,7 +753,7 @@ export default function ClientsProjects({
                             </td>
                             <td>
                               {hasCap ? (
-                                <div style={{ minWidth: 140 }}>
+                                <div style={{ width: "100%", minWidth: 0 }}>
                                   <div
                                     style={{
                                       display: "flex",
