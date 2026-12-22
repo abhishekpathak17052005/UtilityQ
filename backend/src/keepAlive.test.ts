@@ -14,8 +14,8 @@ describe("Keep-Alive Scheduler & URL Resolution", () => {
     vi.restoreAllMocks();
   });
 
-  it("defaults interval to 12 minutes and clamps out-of-range values", () => {
-    expect(parseKeepAliveIntervalMinutes({} as NodeJS.ProcessEnv)).toBe(12);
+  it("defaults interval to 10 minutes and clamps out-of-range values", () => {
+    expect(parseKeepAliveIntervalMinutes({} as NodeJS.ProcessEnv)).toBe(10);
     expect(
       parseKeepAliveIntervalMinutes({
         KEEP_ALIVE_INTERVAL_MINUTES: "10",
@@ -25,7 +25,7 @@ describe("Keep-Alive Scheduler & URL Resolution", () => {
       parseKeepAliveIntervalMinutes({
         KEEP_ALIVE_INTERVAL_MINUTES: "0",
       } as NodeJS.ProcessEnv)
-    ).toBe(12);
+    ).toBe(10);
     expect(
       parseKeepAliveIntervalMinutes({
         KEEP_ALIVE_INTERVAL_MINUTES: "120",

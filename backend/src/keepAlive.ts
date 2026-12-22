@@ -15,7 +15,7 @@ export interface KeepAliveStatus {
   targets: KeepAliveTargetStatus[];
 }
 
-const DEFAULT_INTERVAL_MINUTES = 12;
+const DEFAULT_INTERVAL_MINUTES = 10;
 const PING_TIMEOUT_MS = 10_000;
 
 function normalizePingUrl(raw: string): string | null {
