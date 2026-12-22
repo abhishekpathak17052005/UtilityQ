@@ -1,3 +1,4 @@
+import { ProductTour } from "@/components/ProductTour";
 import { ProjectWorkflow } from "@/components/ProjectWorkflow";
 import { BillingCycleControl } from "@/components/PublicControls";
 import "@/landing.css";
@@ -18,12 +19,12 @@ import {
   Building2,
   Check,
   CheckCircle2,
-  ChevronDown,
+  Plus,
+  Minus,
   Clock,
   Eye,
   EyeOff,
   FileText,
-  Menu,
   Globe,
   KeyRound,
   Loader2,
@@ -135,7 +136,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
   const [, setLocation] = useLocation();
   const { user, refresh } = useAuth();
 
-  const [menuOpen, setMenuOpen] = useState(false);
   const [activeRole, setActiveRole] = useState<RoleKey>("finance");
   const [billingCycle, setBillingCycle] = useState<"monthly" | "annual">(
     "annual"
@@ -226,7 +226,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
     setErrorMessage(null);
     setNoticeMessage(null);
     setShowPassword(false);
-    setMenuOpen(false);
     setAuthMode(mode);
   };
 
@@ -542,40 +541,12 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
 
   return (
     <div className="lq-page">
-      <header
-        className="lq-nav"
-        onKeyDown={e => {
-          if (e.key === "Escape") setMenuOpen(false);
-        }}
-      >
+      <header className="lq-nav">
         <div className="lq-container lq-nav-inner">
           <Link href="/" className="lq-brand">
             <BrandMark className="lq-brand-mark" />
             <span className="lq-brand-name">{PRODUCT_NAME}</span>
           </Link>
-          <nav
-            className="lq-nav-links"
-            id="uq-nav"
-            data-open={menuOpen}
-            aria-label="Primary"
-            onClick={() => setMenuOpen(false)}
-          >
-            <a href="#comparison" className="lq-nav-link">
-              Compare
-            </a>
-            <a href="#roles" className="lq-nav-link">
-              Roles
-            </a>
-            <a href="#pricing-preview" className="lq-nav-link">
-              Pricing
-            </a>
-            <a href="#security" className="lq-nav-link">
-              Security
-            </a>
-            <a href="#faq" className="lq-nav-link">
-              FAQ
-            </a>
-          </nav>
           <div className="lq-nav-actions">
             {!user && (
               <button
@@ -597,15 +568,6 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                 Get started <ArrowRight size={16} />
               </button>
             )}
-            <button
-              className="uq-menu"
-              aria-label="Toggle navigation"
-              aria-expanded={menuOpen}
-              aria-controls="uq-nav"
-              onClick={() => setMenuOpen(!menuOpen)}
-            >
-              {menuOpen ? <X /> : <Menu />}
-            </button>
           </div>
         </div>
       </header>
@@ -614,9 +576,7 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           <FlowLines />
           <div className="lq-container">
             <div className="uq-copy">
-              <div className="uq-tag">
-                <BarChart3 size={16} /> Consulting operations platform
-              </div>
+              <ProductTour />
               <h1>
                 Run your consulting firm{" "}
                 <em className="uq-phrases">
@@ -913,21 +873,16 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
           <div className="lq-container">
             <div className="lq-security-panel">
               <div>
+                <div className="uq-shield" aria-hidden="true"><ShieldCheck size={34} /></div>
                 <h2>
                   Control who <em>has access.</em>
                 </h2>
                 <p>
-                  Verify new accounts by email and control access to client work
-                  through organization membership and roles.
+                  Choose who can join your workspace, view client work and manage billing.
                 </p>
                 <Link
                   href="/resources/security-privacy"
-                  className="lq-btn lq-btn-outline"
-                  style={{
-                    background: "#ffffff",
-                    color: "#064e3b",
-                    borderColor: "#ffffff",
-                  }}
+                  className="lq-btn lq-btn-primary"
                 >
                   Security and privacy
                   <ArrowRight size={15} />
@@ -937,18 +892,17 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <div className="lq-security-items">
                 <div className="lq-security-item">
                   <strong>
-                    <MailCheck size={15} color="#6ee7b7" />
+                    <MailCheck size={22} aria-hidden="true" />
                     Email verification
                   </strong>
                   <span>
-                    New users enter a six-digit code sent to their email
-                    address.
+                    New users confirm their email with a six-digit code.
                   </span>
                 </div>
                 <div className="lq-security-item">
                   <strong>
-                    <Lock size={15} color="#7dd3fc" />
-                    Organization access
+                    <Lock size={22} aria-hidden="true" />
+                    Workspace access
                   </strong>
                   <span>
                     Members work within their own organization's workspace.
@@ -956,21 +910,20 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                 </div>
                 <div className="lq-security-item">
                   <strong>
-                    <FileText size={15} color="#fcd34d" />
+                    <FileText size={22} aria-hidden="true" />
                     Audit history
                   </strong>
                   <span>
-                    Review who recorded payments or corrected billing details
-                    and when.
+                    See who recorded payments or edited billing details and when.
                   </span>
                 </div>
                 <div className="lq-security-item">
                   <strong>
-                    <ShieldCheck size={15} color="#6ee7b7" />
+                    <ShieldCheck size={22} aria-hidden="true" />
                     Role permissions
                   </strong>
                   <span>
-                    Limit access to billing and payments by assigning roles.
+                    Assign roles to limit who can manage invoices and payments.
                   </span>
                 </div>
               </div>
@@ -985,23 +938,29 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
               <h2 className="lq-h2">
                 Common <em>questions.</em>
               </h2>
+<div className="lq-bubbles" aria-hidden="true"><i/><b><span/></b></div>
+<Link className="lq-faq-link" href="/pricing">Compare all plans <ArrowRight size={16}/></Link>
             </div>
 
             <div className="lq-faq-list">
               {[
                 {
+                  icon: Users,
                   q: "How do I join an existing team?",
                   a: "Choose Join your team, search for your organization and request a role. Your administrator reviews the request before you get access.",
                 },
                 {
+                  icon: BarChart3,
                   q: "How is utilization calculated?",
                   a: "Utilization compares billable hours with available capacity. A consultant who bills 30 of 40 available hours has 75% utilization.",
                 },
                 {
+                  icon: Receipt,
                   q: "Which plans include invoicing?",
                   a: "Growth and Enterprise include invoicing, expense tracking, retainers and revenue analytics. Starter covers project staffing, utilization and timesheets.",
                 },
                 {
+                  icon: Building2,
                   q: "Can we use UtilityQ with more than 100 people?",
                   a: "Yes. Select Custom Enterprise on the pricing page to request a quote for your team.",
                 },
@@ -1015,21 +974,17 @@ export default function LandingPage({ onSignInSuccess }: LandingPageProps) {
                     <button
                       type="button"
                       className="lq-faq-q"
+                      aria-controls={`faq-answer-${idx}`}
                       aria-expanded={isOpen}
                       onClick={() => setOpenFaq(isOpen ? null : idx)}
                     >
+                      <item.icon size={20} aria-hidden="true"/>
                       <span>{item.q}</span>
-                      <ChevronDown
-                        size={18}
-                        style={{
-                          flexShrink: 0,
-                          color: isOpen ? "#059669" : "#64748b",
-                          transform: isOpen ? "rotate(180deg)" : "rotate(0deg)",
-                          transition: "transform 0.2s ease",
-                        }}
-                      />
+                      {isOpen ? <Minus aria-hidden="true"/> : <Plus aria-hidden="true"/>}
                     </button>
-                    {isOpen && <div className="lq-faq-a">{item.a}</div>}
+                    <div id={`faq-answer-${idx}`} aria-hidden={!isOpen} className="lq-faq-a">
+                      <div><p>{item.a}</p></div>
+                    </div>
                   </div>
                 );
               })}

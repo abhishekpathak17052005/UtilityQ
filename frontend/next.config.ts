@@ -24,7 +24,11 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  compress: true,
   typedRoutes: false,
+  images: {
+    formats: ["image/avif", "image/webp"],
+  },
   typescript: {
     // Type errors are pre-existing and do not affect runtime behaviour.
     // Fix them incrementally after deployment.
@@ -32,12 +36,31 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     externalDir: true,
+    optimizePackageImports: ["lucide-react", "recharts"],
   },
   async headers() {
     return [
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        source: "/tour/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
+        source: "/:file(.*\\.(?:svg|webp|png|jpg|jpeg|ico))",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=86400, stale-while-revalidate=604800",
+          },
+        ],
       },
     ];
   },

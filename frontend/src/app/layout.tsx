@@ -85,6 +85,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <head>
+        <link
+          rel="preload"
+          as="image"
+          href={PRODUCT_MARK}
+          type="image/svg+xml"
+        />
         {isGtmEnabled && (
           <>
             <script

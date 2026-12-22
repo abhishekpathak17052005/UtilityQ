@@ -64,11 +64,11 @@ const modules = [
   },
 ];
 
-// Render the complete wave on first paint, independently of motion or pointer input.
+// Render a lightweight, GPU-friendly wave on first paint (28 crisp strands instead of 72).
 const strands = Array.from(
-  { length: 72 },
+  { length: 28 },
   (_, i) =>
-    `M-20 ${110 + i * 5} C220 ${112 + i * 6} 255 ${635 - i * 3} 705 558 S1120 ${75 + i * 7} 1460 ${175 + i * 3.8}`
+    `M-20 ${110 + i * 13} C220 ${112 + i * 15} 255 ${635 - i * 7.7} 705 558 S1120 ${75 + i * 18} 1460 ${175 + i * 9.8}`
 );
 const wave = strands.join(" ");
 
@@ -145,11 +145,11 @@ export function FlowLines() {
         stroke="#009672"
         strokeWidth="1.6"
       >
-        {[3, 12, 21, 30, 39, 48, 57, 66].map((line, i) => (
+        {[2, 9, 17, 24].map((line, i) => (
           <circle key={line} r="3">
             <animateMotion
               path={strands[line]}
-              begin={`-${i * 1.75}s`}
+              begin={`-${i * 3.5}s`}
               dur="14s"
               repeatCount="indefinite"
             />

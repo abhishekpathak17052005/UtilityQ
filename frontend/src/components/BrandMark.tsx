@@ -9,6 +9,9 @@ export function BrandMark({ className }: { className?: string }) {
       aria-hidden="true"
       width={296}
       height={296}
+      loading="eager"
+      decoding="async"
+      fetchPriority="high"
     />
   );
 }
