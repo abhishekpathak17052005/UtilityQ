@@ -178,7 +178,7 @@ export function OnboardingPage() {
                 fontWeight: 650,
               }}
             >
-              Organization Onboarding & Discovery
+              Workspace setup
             </span>
           </div>
         </div>
@@ -235,7 +235,7 @@ export function OnboardingPage() {
                 border: "1px solid #B7E4CE",
               }}
             >
-              Step 2 of 2: Organization Workspace
+              Step 2 of 2
             </span>
             <h2
               style={{
@@ -256,9 +256,7 @@ export function OnboardingPage() {
                 lineHeight: "1.6",
               }}
             >
-              To access consultant timesheets, capacity metrics, and revenue
-              analytics, please select an existing organization to join or
-              establish a new one.
+              Join your team's workspace or create one for your organization.
             </p>
           </div>
 
@@ -399,9 +397,7 @@ export function OnboardingPage() {
                       display: "block",
                     }}
                   >
-                    Safe discovery: search verifies publicly registered
-                    companies without exposing private employee lists or
-                    internal financials.
+                    Search by organization name or workspace identifier.
                   </span>
                 </div>
 
@@ -635,8 +631,7 @@ export function OnboardingPage() {
                       display: "block",
                     }}
                   >
-                    Your organization administrator will review and authorize
-                    your final role assignment.
+                    An administrator will confirm your role.
                   </span>
                 </div>
 

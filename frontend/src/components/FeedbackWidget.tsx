@@ -62,6 +62,7 @@ export function FeedbackWidget() {
       <button
         type="button"
         onClick={handleOpen}
+        className="uq-feedback-trigger"
         aria-label="Send customer feedback"
         style={{
           position: "fixed",
@@ -83,7 +84,7 @@ export function FeedbackWidget() {
         }}
       >
         <MessageSquarePlus size={15} color="#047857" />
-        Feedback
+        <span>Feedback</span>
       </button>
 
       {open && (
@@ -105,6 +106,8 @@ export function FeedbackWidget() {
             style={{
               width: "100%",
               maxWidth: "430px",
+              maxHeight: "calc(100dvh - 32px)",
+              overflowY: "auto",
               background: "#FFFFFF",
               borderRadius: "16px",
               padding: "22px",

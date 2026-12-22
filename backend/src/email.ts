@@ -482,6 +482,185 @@ async function deliverEmail(params: {
 }
 
 /**
+ * Sends a 6-digit email verification code (2-step verification) when a new user signs up.
+ */
+export async function sendEmailVerificationCodeEmail(params: {
+  to: string;
+  name?: string | null;
+  code: string;
+}): Promise<boolean> {
+  if (
+    process.env.NODE_ENV === "test" ||
+    /\.(example|test)$/i.test(params.to.trim())
+  ) {
+    return true;
+  }
+
+  const greeting = params.name?.trim()
+    ? `Hi ${escapeHtml(params.name.trim())}, welcome to UtilityQ.`
+    : "Welcome to UtilityQ.";
+  const html = renderAuthEmailLayout(
+    "Verify your UtilityQ email",
+    "Complete your 2-step email verification",
+    `<p style="margin: 0 0 18px; font-size: 14.5px; line-height: 1.65; color: #334155;">${greeting} Enter the 6-digit verification code below to confirm your email address and activate your workspace account.</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 22px 0; background: linear-gradient(135deg, #ECFDF5 0%, #F0FDFA 100%); border: 1.5px solid #6EE7B7; border-radius: 14px;">
+       <tr>
+         <td align="center" style="padding: 24px 16px;">
+           <div style="font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #047857; margin-bottom: 8px;">Verification Code</div>
+           <div style="font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 36px; font-weight: 800; color: #064E3B; letter-spacing: 10px; font-variant-numeric: tabular-nums;">${escapeHtml(params.code)}</div>
+           <div style="font-size: 12px; color: #065F46; margin-top: 10px; font-weight: 600;">Valid for 10 minutes &middot; Single use</div>
+         </td>
+       </tr>
+     </table>
+     <p style="margin: 0; font-size: 13px; line-height: 1.55; color: #64748B;">Once verified, you'll be signed in automatically and can request access to your organization or complete your workspace setup.</p>`,
+    "Never share this code with anyone. UtilityQ staff will never ask you for your verification code. If you did not create an account, you can safely ignore this email.",
+    {
+      label: "2-Step Verify",
+      bg: "rgba(52, 211, 153, 0.22)",
+      color: "#D1FAE5",
+      border: "rgba(167, 243, 208, 0.45)",
+    }
+  );
+
+  return deliverEmail({
+    to: params.to,
+    subject: `${params.code} is your UtilityQ verification code`,
+    html,
+  });
+}
+
+/**
+ * Sends a confirmation email to the visitor who submitted a Custom Enterprise sales inquiry.
+ */
+export async function sendSalesInquiryConfirmationEmail(params: {
+  to: string;
+  contactName: string;
+  companyName: string;
+  expectedSeats: number;
+}): Promise<boolean> {
+  if (
+    process.env.NODE_ENV === "test" ||
+    /\.(example|test)$/i.test(params.to.trim())
+  ) {
+    return true;
+  }
+
+  const safeName = escapeHtml(params.contactName.trim());
+  const safeCompany = escapeHtml(params.companyName.trim());
+  const html = renderAuthEmailLayout(
+    "We received your UtilityQ Enterprise inquiry",
+    "Enterprise inquiry received",
+    `<p style="margin: 0 0 18px; font-size: 14.5px; line-height: 1.65; color: #334155;">Hi ${safeName}, thank you for reaching out to UtilityQ Enterprise Licensing.</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; margin-bottom: 18px;">
+       <tr>
+         <td style="padding: 11px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B; width: 38%;">Organization</td>
+         <td style="padding: 11px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 13px; font-weight: 700; color: #0F172A;">${safeCompany}</td>
+       </tr>
+       <tr>
+         <td style="padding: 11px 14px; background-color: #F8FAFC; font-size: 11.5px; font-weight: 700; color: #64748B;">Estimated Seats</td>
+         <td style="padding: 11px 14px; background-color: #FFFFFF; font-size: 13px; font-weight: 700; color: #047857;">${params.expectedSeats}+ active users</td>
+       </tr>
+     </table>
+     <p style="margin: 0 0 22px; font-size: 14px; line-height: 1.6; color: #475569;">Our licensing desk is reviewing your requirements and will follow up shortly with custom volume pricing, billing terms, and onboarding options.</p>
+     <table role="presentation" cellpadding="0" cellspacing="0">
+       <tr>
+         <td style="border-radius: 10px; background: linear-gradient(135deg, #059669 0%, #047857 100%);">
+           <a href="https://utilityq.cv/pricing" style="display: inline-block; padding: 12px 24px; font-size: 14px; font-weight: 700; color: #FFFFFF; text-decoration: none; border-radius: 10px;">View Plans &amp; Features &rarr;</a>
+         </td>
+       </tr>
+     </table>`,
+    "This is an automated confirmation of your enterprise licensing request submitted on utilityq.cv.",
+    {
+      label: "Enterprise",
+      bg: "rgba(52, 211, 153, 0.22)",
+      color: "#D1FAE5",
+      border: "rgba(167, 243, 208, 0.45)",
+    }
+  );
+
+  return deliverEmail({
+    to: params.to,
+    subject: `UtilityQ Enterprise inquiry received (${params.expectedSeats}+ seats)`,
+    html,
+  });
+}
+
+/**
+ * Notifies the platform admin/sales desk when a Custom Enterprise inquiry is submitted.
+ */
+export async function sendSalesInquiryAdminEmail(params: {
+  to: string;
+  contactName: string;
+  workEmail: string;
+  companyName: string;
+  phone?: string | null;
+  expectedSeats: number;
+  notes?: string | null;
+}): Promise<boolean> {
+  if (
+    process.env.NODE_ENV === "test" ||
+    /\.(example|test)$/i.test(params.to.trim())
+  ) {
+    return true;
+  }
+
+  const safeName = escapeHtml(params.contactName.trim());
+  const safeWorkEmail = escapeHtml(params.workEmail.trim());
+  const safeCompany = escapeHtml(params.companyName.trim());
+  const safePhone = params.phone?.trim()
+    ? escapeHtml(params.phone.trim())
+    : "Not provided";
+  const safeNotes = params.notes?.trim()
+    ? escapeHtml(params.notes.trim())
+    : "No additional notes";
+
+  const html = renderAuthEmailLayout(
+    `New Enterprise Inquiry: ${safeCompany}`,
+    "New Custom Enterprise inquiry",
+    `<p style="margin: 0 0 18px; font-size: 14.5px; line-height: 1.6; color: #334155;">A prospective customer submitted a Custom Enterprise licensing request from the pricing page.</p>
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border: 1px solid #E2E8F0; border-radius: 12px; overflow: hidden; margin-bottom: 16px;">
+       <tr>
+         <td style="padding: 10px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B; width: 34%;">Organization</td>
+         <td style="padding: 10px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 13px; font-weight: 700; color: #0F172A;">${safeCompany}</td>
+       </tr>
+       <tr>
+         <td style="padding: 10px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B;">Contact Name</td>
+         <td style="padding: 10px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 13px; color: #0F172A;">${safeName}</td>
+       </tr>
+       <tr>
+         <td style="padding: 10px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B;">Work Email</td>
+         <td style="padding: 10px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 13px; color: #047857;">${safeWorkEmail}</td>
+       </tr>
+       <tr>
+         <td style="padding: 10px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B;">Phone</td>
+         <td style="padding: 10px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 13px; color: #334155;">${safePhone}</td>
+       </tr>
+       <tr>
+         <td style="padding: 10px 14px; background-color: #F8FAFC; border-bottom: 1px solid #E2E8F0; font-size: 11.5px; font-weight: 700; color: #64748B;">Expected Seats</td>
+         <td style="padding: 10px 14px; background-color: #FFFFFF; border-bottom: 1px solid #E2E8F0; font-size: 13px; font-weight: 800; color: #047857;">${params.expectedSeats}+ active users</td>
+       </tr>
+       <tr>
+         <td style="padding: 10px 14px; background-color: #F8FAFC; font-size: 11.5px; font-weight: 700; color: #64748B;">Notes</td>
+         <td style="padding: 10px 14px; background-color: #FFFFFF; font-size: 12.5px; color: #334155; line-height: 1.55;">${safeNotes}</td>
+       </tr>
+     </table>`,
+    "Sent exclusively to the UtilityQ platform administrator/sales desk.",
+    {
+      label: "New Lead",
+      bg: "rgba(56, 189, 248, 0.22)",
+      color: "#E0F2FE",
+      border: "rgba(125, 211, 252, 0.45)",
+    }
+  );
+
+  return deliverEmail({
+    to: params.to,
+    subject: `[UtilityQ Sales] ${params.companyName.trim()} (${params.expectedSeats}+ seats)`,
+    html,
+  });
+}
+
+/**
  * Sends a welcome email when a visitor subscribes for product updates.
  */
 export async function sendNewsletterWelcomeEmail(params: {

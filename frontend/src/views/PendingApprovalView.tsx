@@ -79,6 +79,7 @@ export function PendingApprovalView() {
     >
       {/* Top Bar */}
       <header
+        className="membership-page-header"
         style={{
           maxWidth: "880px",
           margin: "0 auto 32px",
@@ -110,7 +111,7 @@ export function PendingApprovalView() {
                 fontWeight: 650,
               }}
             >
-              Workforce Operations Console
+              Workspace access
             </span>
           </div>
         </div>
@@ -162,7 +163,7 @@ export function PendingApprovalView() {
       </header>
 
       {/* Main Content Card - Secondary Pure White Card */}
-      <main style={{ maxWidth: "880px", margin: "0 auto" }}>
+      <main style={{ maxWidth: "880px", width: "100%", margin: "0 auto" }}>
         <div
           style={{
             background: "#FFFFFF",
@@ -170,7 +171,8 @@ export function PendingApprovalView() {
             border: "1px solid #E2E8F0",
             boxShadow:
               "0 20px 45px -10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.04)",
-            padding: "42px 36px",
+            padding: "clamp(20px, 4vw, 36px)",
+            overflowWrap: "anywhere",
             position: "relative",
             overflow: "hidden",
           }}
@@ -196,9 +198,7 @@ export function PendingApprovalView() {
             >
               {isRejected ? <XCircle size={15} /> : <Clock size={15} />}
               <span>
-                {isRejected
-                  ? "Membership Request Declined"
-                  : "Membership Pending Administrator Approval"}
+                {isRejected ? "Membership Request Declined" : "Pending review"}
               </span>
             </div>
 
@@ -212,8 +212,8 @@ export function PendingApprovalView() {
               }}
             >
               {isRejected
-                ? "Your Join Request Was Declined"
-                : `Awaiting Approval: ${request?.organizationName ?? "Organization"}`}
+                ? "Your request was declined"
+                : `Waiting for ${request?.organizationName ?? "your organization"} to approve access`}
             </h2>
 
             <p
@@ -227,7 +227,7 @@ export function PendingApprovalView() {
             >
               {isRejected
                 ? "The organization administrator has reviewed and declined this membership request. You can join a different organization or register your own company below."
-                : "Your request has been delivered to the organization administrator's persistent review console. Once approved, your operational dashboard, capacity reports, and project time logs will activate instantly."}
+                : "An administrator will review your request. Use Check Status to see whether you can enter the workspace."}
             </p>
           </div>
 
@@ -235,7 +235,8 @@ export function PendingApprovalView() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(min(220px,100%), 1fr))",
               gap: "16px",
               marginBottom: "34px",
               background: "#F8FAFC",
@@ -388,7 +389,8 @@ export function PendingApprovalView() {
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(200px,100%), 1fr))",
                   gap: "16px",
                 }}
               >
@@ -439,7 +441,7 @@ export function PendingApprovalView() {
                     2. Admin Review
                   </strong>
                   <span style={{ color: "#475569", fontSize: "12px" }}>
-                    Administrator notified via persistent alerts.
+                    Administrator notified.
                   </span>
                 </div>
                 <div

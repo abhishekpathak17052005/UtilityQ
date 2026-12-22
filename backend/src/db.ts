@@ -77,6 +77,7 @@ function toUser(record: MongoUser): User {
     loginMethod: record.loginMethod,
     role: record.role,
     status: record.status ?? "active",
+    emailVerified: record.emailVerified ?? true,
     organizationId: record.organizationId
       ? record.organizationId.toHexString()
       : null,
@@ -260,6 +261,9 @@ export async function createPasswordUser(params: {
   organizationId?: string | null;
   membershipStatus?: MembershipStatus;
   consultantId?: string | null;
+  emailVerified?: boolean;
+  emailVerificationCodeHash?: string | null;
+  emailVerificationExpiresAt?: Date | null;
 }): Promise<User> {
   const db = await getMongoDb();
   if (!db) throw new Error("MongoDB is not available");
@@ -296,6 +300,13 @@ export async function createPasswordUser(params: {
     passwordHash: hash,
     passwordSalt: salt,
     status: "active",
+    emailVerified: params.emailVerified ?? true,
+    ...(params.emailVerificationCodeHash !== undefined
+      ? { emailVerificationCodeHash: params.emailVerificationCodeHash }
+      : {}),
+    ...(params.emailVerificationExpiresAt !== undefined
+      ? { emailVerificationExpiresAt: params.emailVerificationExpiresAt }
+      : {}),
     organizationId: assignedOrgId,
     membershipStatus:
       params.membershipStatus ?? (assignedOrgId ? "active" : "unassigned"),
@@ -321,6 +332,56 @@ export async function createPasswordUser(params: {
     throw error;
   }
   return toUser(newUser);
+}
+
+export async function setEmailVerificationCode(
+  userId: string,
+  codeHash: string,
+  expiresAt: Date
+): Promise<void> {
+  const db = await getMongoDb();
+  if (!db) throw new Error("MongoDB is not available");
+  await collection<MongoUser>(db, "users").updateOne(
+    { _id: objectId(userId) },
+    {
+      $set: {
+        emailVerificationCodeHash: codeHash,
+        emailVerificationExpiresAt: expiresAt,
+        updatedAt: new Date(),
+      },
+    }
+  );
+}
+
+export async function verifyEmailWithCode(
+  email: string,
+  codeHash: string
+): Promise<User | null> {
+  const db = await getMongoDb();
+  if (!db) throw new Error("MongoDB is not available");
+  const normalized = normalizeEmail(email);
+  const now = new Date();
+  const updated = await collection<MongoUser>(db, "users").findOneAndUpdate(
+    {
+      email: normalized,
+      emailVerified: false,
+      emailVerificationCodeHash: codeHash,
+      emailVerificationExpiresAt: { $gt: now },
+    },
+    {
+      $set: {
+        emailVerified: true,
+        updatedAt: now,
+        lastSignedIn: now,
+      },
+      $unset: {
+        emailVerificationCodeHash: "",
+        emailVerificationExpiresAt: "",
+      },
+    },
+    { returnDocument: "after" }
+  );
+  return updated ? toUser(updated) : null;
 }
 
 export async function savePasswordReset(

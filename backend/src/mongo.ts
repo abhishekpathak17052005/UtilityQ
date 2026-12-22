@@ -81,6 +81,9 @@ export interface MongoUser {
   passwordHash?: string | null;
   passwordSalt?: string | null;
   status?: UserStatus;
+  emailVerified?: boolean;
+  emailVerificationCodeHash?: string | null;
+  emailVerificationExpiresAt?: Date | null;
   organizationId?: ObjectId | null;
   membershipStatus?: MembershipStatus;
   sessionVersion?: number;

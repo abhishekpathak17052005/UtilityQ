@@ -3,6 +3,7 @@ import { PRODUCT_MARK, PRODUCT_NAME } from "@/lib/brand";
 import { DEFAULT_GTM_CONTAINER_ID } from "@/lib/analytics";
 import "@/index.css";
 import "@/utilityq.css";
+import "@/frontend.css";
 
 const gtmContainerId = (
   process.env.NEXT_PUBLIC_GTM_ID || DEFAULT_GTM_CONTAINER_ID

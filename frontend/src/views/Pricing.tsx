@@ -1,9 +1,7 @@
 import { useState } from "react";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import {
-  ArrowLeft,
   ArrowRight,
-  BadgeIndianRupee,
   Building2,
   Check,
   CheckCircle2,
@@ -17,13 +15,12 @@ import {
   Phone,
   Receipt,
   ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
-import { BrandMark } from "@/components/BrandMark";
+import { PublicHeader, BillingCycleControl } from "@/components/PublicControls";
 import { useAuth } from "@/contexts/AuthContext";
 import { PRODUCT_NAME } from "@/lib/brand";
 import {
@@ -274,9 +271,9 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
     }
 
     if (!user) {
-      setLocation("/landing");
+      setLocation("/landing?auth=registerOrg");
       toast.info(
-        "Fill in your organization details first; payment is completed via Razorpay before creation."
+        "Enter your organization details before checkout."
       );
       return;
     }
@@ -570,174 +567,16 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
   };
 
   const pricingContent = (
-    <div
-      style={{
-        maxWidth: "1220px",
-        margin: "0 auto",
-        padding: hasActiveWorkspaceSession ? "8px 0 48px" : "36px 24px 72px",
-      }}
-    >
-      {/* Hero Banner */}
-      <section
-        style={{
-          background:
-            "linear-gradient(135deg, #064E3B 0%, #047857 60%, #059669 100%)",
-          borderRadius: "20px",
-          padding: "40px 32px",
-          color: "#FFFFFF",
-          position: "relative",
-          overflow: "hidden",
-          boxShadow: "0 20px 45px rgba(4, 120, 87, 0.16)",
-          marginBottom: "28px",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            flexWrap: "wrap",
-            gap: "24px",
-            justifyContent: "space-between",
-            alignItems: "center",
-          }}
-        >
-          <div style={{ maxWidth: "690px" }}>
-            <div
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-                padding: "6px 14px",
-                borderRadius: "999px",
-                background: "rgba(236, 253, 245, 0.14)",
-                border: "1px solid rgba(167, 243, 208, 0.35)",
-                color: "#D1FAE5",
-                fontSize: "12px",
-                fontWeight: 700,
-                letterSpacing: "0.04em",
-                marginBottom: "16px",
-              }}
-            >
-              <Sparkles size={14} />
-              INR ORGANIZATION LICENSING · RAZORPAY VERIFIED
-            </div>
-            <h1
-              style={{
-                margin: "0 0 12px",
-                fontSize: "clamp(26px, 4vw, 38px)",
-                fontWeight: 800,
-                lineHeight: 1.15,
-                letterSpacing: "-0.02em",
-              }}
-            >
-              Organization-level INR pricing built for consulting delivery
-            </h1>
-            <p
-              style={{
-                margin: 0,
-                color: "#ECFDF5",
-                fontSize: "15.5px",
-                lineHeight: 1.6,
-                opacity: 0.94,
-              }}
-            >
-              License your entire practice under one predictable INR
-              subscription. Organizations provision immediately in the database
-              upon verified Razorpay payment with transparent 18% GST
-              itemization.
-            </p>
-          </div>
-
-          {/* Billing Cycle Toggle */}
-          <div
-            style={{
-              background: "rgba(255, 255, 255, 0.1)",
-              border: "1px solid rgba(255, 255, 255, 0.2)",
-              borderRadius: "14px",
-              padding: "16px",
-              minWidth: "270px",
-              backdropFilter: "blur(6px)",
-            }}
-          >
-            <div
-              style={{
-                fontSize: "12px",
-                fontWeight: 700,
-                color: "#D1FAE5",
-                textTransform: "uppercase",
-                letterSpacing: "0.05em",
-                marginBottom: "10px",
-              }}
-            >
-              Billing Schedule
-            </div>
-            <div
-              role="group"
-              aria-label="Billing cycle"
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "6px",
-                background: "rgba(6, 78, 59, 0.6)",
-                padding: "4px",
-                borderRadius: "10px",
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setBillingCycle("monthly")}
-                style={{
-                  border: "none",
-                  borderRadius: "8px",
-                  padding: "9px 12px",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                  cursor: "pointer",
-                  background:
-                    billingCycle === "monthly" ? "#FFFFFF" : "transparent",
-                  color: billingCycle === "monthly" ? "#064E3B" : "#ECFDF5",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                Monthly
-              </button>
-              <button
-                type="button"
-                onClick={() => setBillingCycle("annual")}
-                style={{
-                  border: "none",
-                  borderRadius: "8px",
-                  padding: "9px 12px",
-                  fontWeight: 700,
-                  fontSize: "13px",
-                  cursor: "pointer",
-                  background:
-                    billingCycle === "annual" ? "#FFFFFF" : "transparent",
-                  color: billingCycle === "annual" ? "#064E3B" : "#ECFDF5",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                Annual · 20% Off
-              </button>
-            </div>
-            <div
-              style={{
-                marginTop: "10px",
-                fontSize: "12px",
-                color: "#D1FAE5",
-                display: "flex",
-                alignItems: "center",
-                gap: "6px",
-              }}
-            >
-              <BadgeIndianRupee size={14} />
-              <span>
-                {billingCycle === "annual"
-                  ? "Annual billing saves 20% across 12 months (+ 18% GST)"
-                  : "Flexible monthly billing in INR (+ 18% GST)"}
-              </span>
-            </div>
-          </div>
-        </div>
+    <div className="uq-plans">
+      <section className="uq-page-intro">
+        <h1>
+          Plans for <em>your practice.</em>
+        </h1>
+        <p>
+          Choose a plan for your organization. All prices are in INR, with 18%
+          GST added at checkout.
+        </p>
+        <BillingCycleControl value={billingCycle} onChange={setBillingCycle} />
       </section>
 
       {/* Pending New Organization Checkout Banner (Zero DB Writes Until Payment) */}
@@ -1050,7 +889,7 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
       <section
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(260px,100%), 1fr))",
           gap: "20px",
           marginBottom: "40px",
           alignItems: "stretch",
@@ -1383,7 +1222,7 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
                     </>
                   ) : !user && !pendingSetup ? (
                     <>
-                      Get Started &amp; Pay <ArrowRight size={15} />
+                      Create organization <ArrowRight size={15} />
                     </>
                   ) : pendingSetup ? (
                     <>
@@ -1661,7 +1500,8 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
+            gridTemplateColumns:
+              "repeat(auto-fit, minmax(min(290px,100%), 1fr))",
             gap: "12px",
           }}
         >
@@ -1983,8 +1823,8 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
                   }}
                 >
                   Our enterprise licensing desk has recorded your requirement
-                  for <strong>{expectedSeats}+ seats</strong> and will reach out
-                  to <strong>{workEmail}</strong>.
+                  for <strong>{expectedSeats}+ seats</strong> and will follow up
+                  with you shortly using the contact details provided.
                 </p>
                 <button
                   type="button"
@@ -2190,87 +2030,10 @@ export default function Pricing({ period, onPeriodChange }: PricingProps) {
   }
 
   return (
-    <div style={{ minHeight: "100vh", background: "#F8FAFC" }}>
-      <header
-        style={{
-          background: "#FFFFFF",
-          borderBottom: "1px solid #E2E8F0",
-          position: "sticky",
-          top: 0,
-          zIndex: 40,
-        }}
-      >
-        <div
-          style={{
-            maxWidth: "1220px",
-            margin: "0 auto",
-            padding: "14px 24px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: "16px",
-          }}
-        >
-          <Link
-            href="/landing"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "10px",
-              textDecoration: "none",
-              color: "#0F172A",
-            }}
-          >
-            <BrandMark className="brand-logo" />
-            <div>
-              <div style={{ fontWeight: 800, fontSize: "17px" }}>
-                {PRODUCT_NAME}
-              </div>
-              <div style={{ fontSize: "11.5px", color: "#64748B" }}>
-                INR SaaS Plans & Licensing
-              </div>
-            </div>
-          </Link>
-
-          <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-            <Link
-              href="/landing"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                fontSize: "13.5px",
-                fontWeight: 600,
-                color: "#334155",
-                textDecoration: "none",
-                padding: "8px 12px",
-              }}
-            >
-              <ArrowLeft size={15} /> Back to Home
-            </Link>
-            {!currentSub?.isPendingActivation && !pendingSetup && (
-              <Link
-                href={user ? "/" : "/landing"}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "6px",
-                  background: "#047857",
-                  color: "#FFFFFF",
-                  borderRadius: "8px",
-                  padding: "9px 16px",
-                  fontSize: "13.5px",
-                  fontWeight: 700,
-                  textDecoration: "none",
-                }}
-              >
-                {user ? "Open Workspace" : "Create Organization"}
-                <ArrowRight size={15} />
-              </Link>
-            )}
-          </div>
-        </div>
-      </header>
+    <div className="uq-public">
+      <PublicHeader
+        checkout={Boolean(currentSub?.isPendingActivation || pendingSetup)}
+      />
       {pricingContent}
     </div>
   );

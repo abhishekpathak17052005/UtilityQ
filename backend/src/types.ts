@@ -33,6 +33,7 @@ export interface User {
   loginMethod: string | null;
   role: UserRole;
   status?: UserStatus;
+  emailVerified?: boolean;
   organizationId?: string | null;
   membershipStatus?: MembershipStatus;
   sessionVersion?: number;

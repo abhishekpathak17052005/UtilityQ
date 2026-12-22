@@ -19,6 +19,11 @@ import {
   router,
 } from "../core/trpc";
 import { clearUserPresence } from "../db";
+import {
+  sendSalesInquiryAdminEmail,
+  sendSalesInquiryConfirmationEmail,
+} from "../email";
+import { collection, getMongoDb, type MongoUser } from "../mongo";
 import { isRazorpayConfigured } from "../razorpay";
 import {
   bumpUserSessionVersion,
@@ -204,7 +209,7 @@ export const billingRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      return createSalesInquiry({
+      const inquiry = await createSalesInquiry({
         organizationId: ctx.user?.organizationId ?? null,
         userId: ctx.user?.id ?? null,
         contactName: input.contactName,
@@ -214,5 +219,51 @@ export const billingRouter = router({
         expectedSeats: input.expectedSeats,
         notes: input.notes,
       });
+
+      // Notify requester with confirmation (best-effort)
+      void sendSalesInquiryConfirmationEmail({
+        to: input.workEmail,
+        contactName: input.contactName,
+        companyName: input.companyName,
+        expectedSeats: input.expectedSeats,
+      }).catch(() => false);
+
+      // Notify platform admin/sales desk (best-effort)
+      let adminRecipient = (
+        process.env.SALES_INQUIRY_EMAIL ||
+        process.env.ALERT_ADMIN_EMAIL ||
+        process.env.ERROR_ALERT_EMAIL ||
+        process.env.SUPERADMIN_EMAIL ||
+        ""
+      ).trim();
+
+      if (!adminRecipient) {
+        try {
+          const db = await getMongoDb();
+          if (db) {
+            const superadmin = await collection<MongoUser>(db, "users").findOne(
+              { role: "superadmin", status: "active" },
+              { projection: { email: 1 } }
+            );
+            adminRecipient = superadmin?.email?.trim() || "";
+          }
+        } catch {
+          // Ignore lookup error
+        }
+      }
+
+      if (adminRecipient) {
+        void sendSalesInquiryAdminEmail({
+          to: adminRecipient,
+          contactName: input.contactName,
+          workEmail: input.workEmail,
+          companyName: input.companyName,
+          phone: input.phone,
+          expectedSeats: input.expectedSeats,
+          notes: input.notes,
+        }).catch(() => false);
+      }
+
+      return inquiry;
     }),
 });

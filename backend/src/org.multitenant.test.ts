@@ -174,7 +174,7 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     });
 
     it("allows employee signup with pending join request to Organization A", async () => {
-      const user = await makeCaller(null).auth.signup({
+      const { user } = await makeCaller(null).auth.signup({
         name: "Edward Employee",
         email: `edward.${runId}@example.com`,
         password: "Password123!",
@@ -322,7 +322,7 @@ describe("NEXCORE Multi-Tenant Organization Onboarding & RBAC Suite", () => {
     let rejectionRequestId: string;
 
     it("handles employee signup and admin rejection with explicit reason", async () => {
-      const user = await makeCaller(null).auth.signup({
+      const { user } = await makeCaller(null).auth.signup({
         name: "Rachel Reject",
         email: `rachel.${runId}@example.com`,
         password: "Password123!",

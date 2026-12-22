@@ -39,13 +39,19 @@ import {
   rejectJoinRequest,
   savePasswordReset,
   searchOrganizations,
+  setEmailVerificationCode,
   setUserRole,
   setUserStatus,
   updateOrganization,
   upsertUser,
+  verifyEmailWithCode,
   withdrawJoinRequest,
 } from "../db";
-import { sendPasswordChangeCodeEmail, sendPasswordResetEmail } from "../email";
+import {
+  sendEmailVerificationCodeEmail,
+  sendPasswordChangeCodeEmail,
+  sendPasswordResetEmail,
+} from "../email";
 import { normalizeEmail, verifyPassword } from "../password";
 import { getOrganizationAdminOverview } from "../organizationAdminDb";
 import { clearDistributedRateLimit, consumeRateLimit } from "../rateLimiter";
@@ -182,12 +188,21 @@ export const authRouter = router({
     )
     .mutation(async ({ ctx, input }) => {
       const normalized = normalizeEmail(input.email);
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "127.0.0.1";
+      await consumeRateLimit(`signup:${ip}:${normalized}`);
+
       if (await getAuthUserByEmail(normalized)) {
         throw new TRPCError({
           code: "CONFLICT",
           message: "An account with this email address already exists.",
         });
       }
+
+      const verificationCode = String(randomInt(100000, 1000000));
+      const codeHash = createHash("sha256")
+        .update(verificationCode)
+        .digest("hex");
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
 
       const user = await createPasswordUser({
         name: input.name,
@@ -196,6 +211,9 @@ export const authRouter = router({
         role: "user",
         membershipStatus: input.organizationId ? "pending" : "unassigned",
         organizationId: input.organizationId ?? null,
+        emailVerified: false,
+        emailVerificationCodeHash: codeHash,
+        emailVerificationExpiresAt: expiresAt,
       });
 
       if (input.organizationId) {
@@ -212,6 +230,51 @@ export const authRouter = router({
         }
       }
 
+      const sent = await sendEmailVerificationCodeEmail({
+        to: normalized,
+        name: input.name,
+        code: verificationCode,
+      }).catch(err => {
+        console.warn(
+          "[Signup] Email verification delivery failed:",
+          err instanceof Error ? err.message : "unknown error"
+        );
+        return false;
+      });
+
+      return {
+        requiresEmailVerification: true as const,
+        email: normalized,
+        emailSent: sent,
+        user,
+      };
+    }),
+  verifyEmailCode: publicProcedure
+    .input(
+      z.object({
+        email: z.string().trim().email("Invalid email address"),
+        code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code"),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const normalized = normalizeEmail(input.email);
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "127.0.0.1";
+      const rateLimitKey = `email-verify:${ip}:${normalized}`;
+      await consumeRateLimit(rateLimitKey);
+
+      const codeHash = createHash("sha256").update(input.code).digest("hex");
+      const user = await verifyEmailWithCode(normalized, codeHash);
+      if (!user) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message:
+            "Invalid or expired verification code. Please check your inbox or request a new code.",
+        });
+      }
+
+      await clearDistributedRateLimit(rateLimitKey);
+      await clearDistributedRateLimit(`email-verify-resend:${ip}:${normalized}`);
+
       const token = await session.createSessionToken(user.openId, {
         name: user.name || user.email || "",
       });
@@ -219,6 +282,38 @@ export const authRouter = router({
       return isMobileClientRequest(ctx.req)
         ? { ...user, sessionToken: token }
         : user;
+    }),
+  resendVerificationCode: publicProcedure
+    .input(
+      z.object({
+        email: z.string().trim().email("Invalid email address"),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      const normalized = normalizeEmail(input.email);
+      const ip = ctx.req.ip || ctx.req.socket?.remoteAddress || "127.0.0.1";
+      await consumeRateLimit(`email-verify-resend:${ip}:${normalized}`);
+
+      const user = await getAuthUserByEmail(normalized);
+      if (user && user.emailVerified === false && user.email) {
+        const verificationCode = String(randomInt(100000, 1000000));
+        const codeHash = createHash("sha256")
+          .update(verificationCode)
+          .digest("hex");
+        const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+        await setEmailVerificationCode(
+          user._id.toHexString(),
+          codeHash,
+          expiresAt
+        );
+        await sendEmailVerificationCodeEmail({
+          to: user.email,
+          name: user.name,
+          code: verificationCode,
+        }).catch(() => false);
+      }
+
+      return { success: true as const };
     }),
   login: publicProcedure
     .input(
@@ -250,6 +345,13 @@ export const authRouter = router({
         throw new TRPCError({
           code: "FORBIDDEN",
           message: "Account is disabled. Please contact your administrator.",
+        });
+      }
+      if (user.emailVerified === false) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message:
+            "EMAIL_VERIFICATION_REQUIRED: Please complete 2-step email verification using the 6-digit code sent to your inbox.",
         });
       }
 

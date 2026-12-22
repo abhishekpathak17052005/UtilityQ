@@ -1,3 +1,4 @@
+import { PublicHeader } from "@/components/PublicControls";
 import { BrandMark } from "@/components/BrandMark";
 import { useState, useEffect } from "react";
 import { Link, useRoute } from "wouter";
@@ -12,7 +13,6 @@ import {
   ShieldCheck,
   CheckCircle2,
   ArrowRight,
-  ArrowLeft,
   Calendar,
   Lock,
   Globe,
@@ -38,11 +38,7 @@ interface PageContent {
   title: string;
   eyebrow: string;
   tagline: string;
-  imageUrl: string;
-  imageAlt: string;
-  badge: string;
   overview: string;
-  keyMetrics: { label: string; value: string; detail: string }[];
   features: { title: string; description: string; icon: any }[];
   highlights: string[];
 }
@@ -52,44 +48,23 @@ const PAGES_DATA: Record<string, PageContent> = {
   "workspace-portal": {
     id: "workspace-portal",
     category: "services",
-    title: "Enterprise Workspace Portal",
+    title: "Organization workspace",
     eyebrow: "Multi-Tenant Architecture",
     tagline:
-      "Dedicated organization tenancy with cryptographic isolation, customizable workspace settings, and role-based access control.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Modern executive office space with collaborative workspace",
-    badge: "Enterprise Security",
+      "Manage your workspace, review membership requests and assign roles within your organization.",
     overview:
-      "UtilityQ's Multi-Tenant Architecture keeps client, project, consultant, and financial records safely scoped to your organization. Teams can discover organizations through safe domain matching, request access, and receive instant in-app alerts upon administrator approval.",
-    keyMetrics: [
-      {
-        label: "Data Isolation",
-        value: "100%",
-        detail: "Tenant-level schema boundary",
-      },
-      {
-        label: "Role Precision",
-        value: "5 Roles",
-        detail: "Admin, Manager, Finance, Consultant, User",
-      },
-      {
-        label: "Join SLA",
-        value: "< 2 min",
-        detail: "Streamlined employee join requests",
-      },
-    ],
+      "Keep client records, projects and invoices in one workspace. Administrators review requests from people who want to join.",
     features: [
       {
-        title: "Safe Domain Matching",
+        title: "Organization search",
         description:
-          "New team members automatically find their organization by work email domain without leaking confidential tenant lists.",
+          "Find an existing workspace by name or identifier and request access.",
         icon: Globe,
       },
       {
-        title: "Role-Based Access Governance",
+        title: "Role permissions",
         description:
-          "Strict permission matrices guarantee that only finance and administrator roles access billing rates and margins.",
+          "Assign roles to control who can manage projects, approve time or view billing details.",
         icon: ShieldCheck,
       },
       {
@@ -113,29 +88,8 @@ const PAGES_DATA: Record<string, PageContent> = {
     eyebrow: "People Operations & Planning",
     tagline:
       "Comprehensive practitioner profiles, contracted capacity tracking, departmental rosters, and live availability forecasting.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Consulting team collaborating around modern conference table",
-    badge: "Practice Management",
     overview:
       "Maintain an accurate directory of full-time consultants and contractors. Manage weekly capacity hours, role allocations, start dates, and base client billing rates while factoring in active and on-leave statuses across all departments.",
-    keyMetrics: [
-      {
-        label: "Capacity Precision",
-        value: "0.5h",
-        detail: "Granular weekly hour increments",
-      },
-      {
-        label: "Calendar Sync",
-        value: "Monday-Friday",
-        detail: "Dynamic business day calculation",
-      },
-      {
-        label: "Status Tracking",
-        value: "Real-time",
-        detail: "Active, On leave, & Inactive",
-      },
-    ],
     features: [
       {
         title: "Contracted Capacity Mapping",
@@ -166,33 +120,12 @@ const PAGES_DATA: Record<string, PageContent> = {
   "multi-currency-billing": {
     id: "multi-currency-billing",
     category: "services",
-    title: "Multi-Currency Financial Billing",
+    title: "Multi-currency billing",
     eyebrow: "Global Financial Governance",
     tagline:
       "Historical rate snapshots in USD ($), EUR (€), GBP (£), and INR (₹) with zero exchange-rate drift across international accounts.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1559526324-4b87b5e36e44?auto=format&fit=crop&w=1200&q=80",
-    imageAlt: "Global financial trading and multi-currency reporting screens",
-    badge: "Multi-Currency Engine",
     overview:
       "UtilityQ supports cross-border enterprise consulting firms operating across North America, Europe, the United Kingdom, and India. Every time entry permanently locks the prevailing consultant billing rate and project billing currency, eliminating retro-active rate drift.",
-    keyMetrics: [
-      {
-        label: "Currencies",
-        value: "USD, EUR, GBP, INR",
-        detail: "Full international support",
-      },
-      {
-        label: "Rate Drift",
-        value: "0.00%",
-        detail: "Immutable rate snapshots",
-      },
-      {
-        label: "Rounding Mode",
-        value: "Exact 2-Dec",
-        detail: "Audited financial precision",
-      },
-    ],
     features: [
       {
         title: "Snapshot Rate Lock",
@@ -223,34 +156,12 @@ const PAGES_DATA: Record<string, PageContent> = {
   "time-tracking": {
     id: "time-tracking",
     category: "services",
-    title: "Time Tracking & Strict Audit",
+    title: "Time tracking and approvals",
     eyebrow: "Workflow & Compliance",
     tagline:
       "Audited timesheet lifecycle with billable approvals restricted to Finance and Admin, plus duplicate-entry protection.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=1200&q=80",
-    imageAlt:
-      "Professional consultant reviewing project timesheet and audit reports",
-    badge: "Strict Audit Trail",
     overview:
       "Consultants draft and submit hours. Finance and Admin review billable time, while Admin can also review non-billable time. Rejection reasons and every transition are recorded in the audit history.",
-    keyMetrics: [
-      {
-        label: "Self-Approval",
-        value: "0 Allowed",
-        detail: "Strict anti-self-approval rule",
-      },
-      {
-        label: "Duplicate Defense",
-        value: "100%",
-        detail: "Date, consultant & project checks",
-      },
-      {
-        label: "Max Hours/Day",
-        value: "24.0h",
-        detail: "Strict boundary limits",
-      },
-    ],
     features: [
       {
         title: "Anti-Self-Approval Defense",
@@ -285,30 +196,8 @@ const PAGES_DATA: Record<string, PageContent> = {
     eyebrow: "Business Intelligence",
     tagline:
       "Real-time billable utilization tracking, target variance heatmaps, department benchmarks, and retainer burn rates.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=1200&q=80",
-    imageAlt:
-      "Analytics dashboard displaying performance metrics, graphs, and utilization heatmaps",
-    badge: "Executive Insights",
     overview:
       "Empower practice leaders to monitor practitioner utilization, spot under-utilized consultants, and forecast capacity bottlenecks before they impact delivery margins and practice profitability.",
-    keyMetrics: [
-      {
-        label: "Target Benchmark",
-        value: "75-85%",
-        detail: "Configurable firm-wide targets",
-      },
-      {
-        label: "Formula",
-        value: "Billable / Available",
-        detail: "Mathematical standard",
-      },
-      {
-        label: "Reporting Windows",
-        value: "Week / Month / Qtr",
-        detail: "Dynamic date ranges",
-      },
-    ],
     features: [
       {
         title: "Practice Utilization Heatmaps",
@@ -343,32 +232,9 @@ const PAGES_DATA: Record<string, PageContent> = {
     category: "resources",
     title: "Documentation & Architecture",
     eyebrow: "Developer & System Docs",
-    tagline:
-      "Comprehensive technical guides, tRPC API specifications, MongoDB schema indices, and enterprise deployment blueprints.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1555066931-4365d14bab8c?auto=format&fit=crop&w=1200&q=80",
-    imageAlt:
-      "Developer coding workstation with system architecture specifications",
-    badge: "Technical Blueprint",
+    tagline: "Explore the frontend, backend and data store behind UtilityQ.",
     overview:
-      "UtilityQ is engineered with clean separation of concerns: an express + tRPC backend running Node.js and TypeScript, paired with Next.js and Tailwind for client delivery. Full schema specifications and architecture blueprints are packaged with the platform.",
-    keyMetrics: [
-      {
-        label: "API Protocol",
-        value: "Type-Safe tRPC",
-        detail: "End-to-end typed contract",
-      },
-      {
-        label: "Database",
-        value: "MongoDB 7.x",
-        detail: "Multi-tenant replica sets",
-      },
-      {
-        label: "Build Engine",
-        value: "Turbopack",
-        detail: "Instant compilation",
-      },
-    ],
+      "UtilityQ uses Next.js for the frontend and an Express server for the API. The server handles permissions and business rules before reading or updating MongoDB.",
     features: [
       {
         title: "tRPC API Router Architecture",
@@ -399,59 +265,36 @@ const PAGES_DATA: Record<string, PageContent> = {
   "success-stories": {
     id: "success-stories",
     category: "resources",
-    title: "Enterprise Success Stories",
-    eyebrow: "Customer Case Studies",
+    title: "Example consulting workflows",
+    eyebrow: "Illustrative examples",
     tagline:
-      "How high-growth management, cloud, and engineering consultancies eliminate billing leakage and streamline operations.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1557804506-669a67965ba0?auto=format&fit=crop&w=1200&q=80",
-    imageAlt:
-      "Enterprise executive team collaborating in high-rise corporate office",
-    badge: "Client Proof",
+      "See how three example teams manage client work, timesheets and billing.",
     overview:
-      "Leading professional service organizations rely on UtilityQ to unify client rosters, prevent self-approved timesheet errors, track retainer margins in multiple currencies, and ensure compliance with strict international audit standards.",
-    keyMetrics: [
-      {
-        label: "Revenue Recovery",
-        value: "+14.2%",
-        detail: "Eliminated unbilled consultant hours",
-      },
-      {
-        label: "Approval Cycle",
-        value: "-68%",
-        detail: "Accelerated timesheet sign-offs",
-      },
-      {
-        label: "Retainer Overruns",
-        value: "Zero",
-        detail: "Automated burn-rate threshold alerts",
-      },
-    ],
+      "These fictional scenarios show how a team can use project records, approvals and billing tools together.",
     features: [
       {
         title: "Apex Cloud Solutions",
         description:
-          "Scaled from 45 to 300+ consultants across the US and UK while automating retainer budgets and multi-currency billing.",
+          "A distributed cloud team tracks retainer hours for UK clients and invoices each engagement in its agreed currency.",
         icon: Trophy,
       },
       {
         title: "Novus Strategy Partners",
         description:
-          "Eliminated billing leakage by implementing strict anti-self-approval rules and immutable snapshot rates.",
+          "Consultants submit their weekly hours for a manager to review before finance prepares invoices.",
         icon: Award,
       },
       {
         title: "Vanguard Tech Advisory",
         description:
-          "Maintained 84% billable practice utilization across 12 distributed practice teams using real-time heatmaps.",
+          "A delivery lead compares billable hours with team capacity before taking on another project.",
         icon: TrendingUp,
       },
     ],
     highlights: [
-      "99.98% operational billing accuracy reported across enterprise customers",
-      "Over 40,000 monthly consulting hours tracked without audit discrepancies",
-      "Seamless consolidation of offshore and onshore delivery rates in USD, EUR, GBP, and INR",
-      "Rapid deployment: organizations launch in less than 24 hours with existing client imports",
+      "Check the remaining hours on each retainer.",
+      "Review submitted time before billing.",
+      "Compare available capacity across consultants.",
     ],
   },
   "security-privacy": {
@@ -461,30 +304,8 @@ const PAGES_DATA: Record<string, PageContent> = {
     eyebrow: "Security Practices",
     tagline:
       "An overview of application security controls and organization data scoping.",
-    imageUrl:
-      "https://images.unsplash.com/photo-1563986768609-322da13575f3?auto=format&fit=crop&w=1200&q=80",
-    imageAlt:
-      "Secure data center servers and cryptographic shield visualization",
-    badge: "Security Overview",
     overview:
       "UtilityQ implements application controls such as organization-scoped data access, password hashing, secure session cookies, and role-based financial data access. These controls do not constitute a certification or compliance attestation.",
-    keyMetrics: [
-      {
-        label: "Certification",
-        value: "Not stated",
-        detail: "No certification is represented here",
-      },
-      {
-        label: "Privacy",
-        value: "Review needed",
-        detail: "Assess your obligations before use",
-      },
-      {
-        label: "Product status",
-        value: "Under review",
-        detail: "Complete independent verification before relying on controls",
-      },
-    ],
     features: [
       {
         title: "Application Access Controls",
@@ -529,17 +350,11 @@ export default function PublicInfoPage({
     params?.slug ||
     (activeCategory === "resources" ? "documentation" : "workspace-portal");
 
-  const [currentSlug, setCurrentSlug] = useState<string>(initialSlug);
+  const currentSlug = initialSlug;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    if (params?.slug && PAGES_DATA[params.slug]) {
-      setCurrentSlug(params.slug);
-    }
-  }, [params?.slug]);
-
-  useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    window.scrollTo(0, 0);
   }, [currentSlug]);
 
   const page = PAGES_DATA[currentSlug] || PAGES_DATA["workspace-portal"];
@@ -559,20 +374,18 @@ export default function PublicInfoPage({
         </span>
         <div className="floating-nav-list">
           {servicesList.map(item => (
-            <button
+            <Link
               key={item.id}
-              type="button"
-              onClick={() => {
-                setCurrentSlug(item.id);
-                setMobileMenuOpen(false);
-              }}
+              href={"/" + item.category + "/" + item.id}
+              onClick={() => setMobileMenuOpen(false)}
+              aria-current={currentSlug === item.id ? "page" : undefined}
               className={`floating-nav-item ${currentSlug === item.id ? "is-active" : ""}`}
             >
               <span>{item.title}</span>
               {currentSlug === item.id && (
                 <ChevronRight size={15} strokeWidth={2.5} />
               )}
-            </button>
+            </Link>
           ))}
         </div>
       </div>
@@ -583,27 +396,25 @@ export default function PublicInfoPage({
         </span>
         <div className="floating-nav-list">
           {resourcesList.map(item => (
-            <button
+            <Link
               key={item.id}
-              type="button"
-              onClick={() => {
-                setCurrentSlug(item.id);
-                setMobileMenuOpen(false);
-              }}
+              href={"/" + item.category + "/" + item.id}
+              onClick={() => setMobileMenuOpen(false)}
+              aria-current={currentSlug === item.id ? "page" : undefined}
               className={`floating-nav-item ${currentSlug === item.id ? "is-active" : ""}`}
             >
               <span>{item.title}</span>
               {currentSlug === item.id && (
                 <ChevronRight size={15} strokeWidth={2.5} />
               )}
-            </button>
+            </Link>
           ))}
         </div>
       </div>
 
       <div className="floating-nav-divider" />
 
-      <Link href="/?auth=registerOrg" className="floating-nav-cta">
+      <Link href="/landing?auth=registerOrg" className="floating-nav-cta">
         Create Organization <ArrowRight size={15} strokeWidth={2.5} />
       </Link>
     </div>
@@ -611,254 +422,14 @@ export default function PublicInfoPage({
 
   return (
     <div
-      className="landing-container"
+      className="landing-container uq-public uq-info"
       style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}
     >
-      {/* Top Header */}
-      <header
-        className="landing-header"
-        style={{
-          position: "sticky",
-          top: 0,
-          zIndex: 30,
-          background: "rgba(255, 255, 255, 0.96)",
-          backdropFilter: "blur(12px)",
-          borderBottom: "1px solid #E2E8F0",
-        }}
-      >
-        <div
-          className="landing-header-inner"
-          style={{
-            maxWidth: "1240px",
-            margin: "0 auto",
-            padding: "14px 24px",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Link
-            href="/"
-            className="landing-brand"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: "10px",
-              textDecoration: "none",
-            }}
-          >
-            <BrandMark className="brand-logo" />
-            <div className="brand-titles">
-              <span
-                className="brand-name"
-                style={{
-                  fontSize: "19px",
-                  fontWeight: 900,
-                  color: "#0F172A",
-                  letterSpacing: "-0.02em",
-                }}
-              >
-                UtilityQ
-              </span>
-              <span
-                className="brand-tagline"
-                style={{ fontSize: "11px", color: "#64748B", fontWeight: 600 }}
-              >
-                Consultant Operations & Analytics
-              </span>
-            </div>
-          </Link>
-
-          <nav style={{ display: "flex", alignItems: "center", gap: "18px" }}>
-            <Link
-              href="/"
-              className="button button-quiet"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                fontSize: "13px",
-                fontWeight: 600,
-              }}
-            >
-              <ArrowLeft size={14} /> Back to Home
-            </Link>
-            <Link
-              href="/?auth=login"
-              className="btn-primary-glow"
-              style={{
-                padding: "8px 18px",
-                fontSize: "13px",
-                fontWeight: 700,
-                borderRadius: "8px",
-              }}
-            >
-              Log In
-            </Link>
-          </nav>
-        </div>
-      </header>
-
-      {/* Hero Banner Section with Emerald Theme */}
-      <section
-        style={{
-          background:
-            "linear-gradient(145deg, #052F27 0%, #064E3B 55%, #0A5A43 100%)",
-          color: "#FFFFFF",
-          padding: "64px 24px 56px",
-          position: "relative",
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            position: "absolute",
-            top: "-20%",
-            right: "-10%",
-            width: "500px",
-            height: "500px",
-            borderRadius: "50%",
-            background:
-              "radial-gradient(circle, rgba(16, 185, 129, 0.18) 0%, transparent 70%)",
-            pointerEvents: "none",
-          }}
-        />
-        <div
-          style={{
-            position: "absolute",
-            bottom: "-30%",
-            left: "-5%",
-            width: "450px",
-            height: "450px",
-            borderRadius: "50%",
-            background:
-              "radial-gradient(circle, rgba(52, 211, 153, 0.12) 0%, transparent 70%)",
-            pointerEvents: "none",
-          }}
-        />
-
-        <div
-          style={{
-            maxWidth: "1240px",
-            margin: "0 auto",
-            position: "relative",
-            zIndex: 1,
-          }}
-        >
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: "10px",
-              marginBottom: "16px",
-            }}
-          >
-            <span
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "6px",
-                padding: "4px 12px",
-                borderRadius: "20px",
-                background: "rgba(16, 185, 129, 0.2)",
-                border: "1px solid rgba(52, 211, 153, 0.35)",
-                color: "#A7F3D0",
-                fontSize: "12px",
-                fontWeight: 700,
-                letterSpacing: "0.04em",
-                textTransform: "uppercase",
-              }}
-            >
-              <ShieldCheck size={14} /> {page.badge}
-            </span>
-            <span
-              style={{ color: "#A7F3D0", fontSize: "13px", fontWeight: 600 }}
-            >
-              •
-            </span>
-            <span
-              style={{ color: "#D1FAE5", fontSize: "13px", fontWeight: 600 }}
-            >
-              {page.eyebrow}
-            </span>
-          </div>
-
-          <h1
-            style={{
-              fontSize: "clamp(32px, 4vw, 48px)",
-              fontWeight: 900,
-              letterSpacing: "-0.03em",
-              lineHeight: 1.15,
-              marginBottom: "18px",
-              color: "#FFFFFF",
-            }}
-          >
-            {page.title}
-          </h1>
-
-          <p
-            style={{
-              fontSize: "17px",
-              lineHeight: 1.6,
-              color: "#D1FAE5",
-              maxWidth: "800px",
-              margin: "0 0 32px",
-            }}
-          >
-            {page.tagline}
-          </p>
-
-          {/* Quick Metrics Bar */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-              gap: "16px",
-              maxWidth: "880px",
-            }}
-          >
-            {page.keyMetrics.map(m => (
-              <div
-                key={m.label}
-                style={{
-                  background: "rgba(255, 255, 255, 0.08)",
-                  border: "1px solid rgba(255, 255, 255, 0.15)",
-                  borderRadius: "12px",
-                  padding: "16px 20px",
-                  backdropFilter: "blur(8px)",
-                }}
-              >
-                <span
-                  style={{
-                    display: "block",
-                    fontSize: "11.5px",
-                    color: "#A7F3D0",
-                    fontWeight: 700,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                    marginBottom: "4px",
-                  }}
-                >
-                  {m.label}
-                </span>
-                <strong
-                  style={{
-                    display: "block",
-                    fontSize: "24px",
-                    fontWeight: 850,
-                    color: "#FFFFFF",
-                    letterSpacing: "-0.02em",
-                  }}
-                >
-                  {m.value}
-                </strong>
-                <span style={{ fontSize: "12px", color: "#E2E8F0" }}>
-                  {m.detail}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
+      <PublicHeader />
+      <section className="uq-page-intro">
+        <span>{page.eyebrow}</span>
+        <h1>{page.title}</h1>
+        <p>{page.tagline}</p>
       </section>
 
       {/* Main Content Area with Floating Navigation Sidebar + Feature Details */}
@@ -881,81 +452,11 @@ export default function PublicInfoPage({
           <main
             style={{ display: "flex", flexDirection: "column", gap: "36px" }}
           >
-            {/* Visual Photo Card with Emerald Styling */}
-            <div
-              style={{
-                position: "relative",
-                borderRadius: "18px",
-                overflow: "hidden",
-                border: "1px solid #E2E8F0",
-                boxShadow: "0 10px 30px rgba(0, 0, 0, 0.08)",
-                background: "#0F172A",
-                maxHeight: "420px",
-              }}
-            >
-              <img
-                src={page.imageUrl}
-                alt={page.imageAlt}
-                style={{
-                  width: "100%",
-                  height: "420px",
-                  objectFit: "cover",
-                  display: "block",
-                  opacity: 0.92,
-                }}
-                loading="lazy"
-              />
-              <div
-                style={{
-                  position: "absolute",
-                  inset: 0,
-                  background:
-                    "linear-gradient(to top, rgba(5, 47, 39, 0.85) 0%, rgba(5, 47, 39, 0.2) 60%, transparent 100%)",
-                }}
-              />
-              <div
-                style={{
-                  position: "absolute",
-                  bottom: "24px",
-                  left: "28px",
-                  right: "28px",
-                  color: "#FFFFFF",
-                }}
-              >
-                <span
-                  style={{
-                    display: "inline-block",
-                    background: "rgba(16, 185, 129, 0.9)",
-                    padding: "4px 10px",
-                    borderRadius: "6px",
-                    fontSize: "11px",
-                    fontWeight: 800,
-                    textTransform: "uppercase",
-                    letterSpacing: "0.05em",
-                    marginBottom: "8px",
-                    color: "#FFFFFF",
-                  }}
-                >
-                  Live Practice Infrastructure
-                </span>
-                <h3
-                  style={{
-                    fontSize: "22px",
-                    fontWeight: 800,
-                    margin: 0,
-                    textShadow: "0 2px 8px rgba(0,0,0,0.4)",
-                  }}
-                >
-                  {page.title} in Production
-                </h3>
-              </div>
-            </div>
-
             {/* In-Depth Overview Panel */}
             <article
               className="panel"
               style={{
-                padding: "32px",
+                padding: "clamp(18px, 3vw, 32px)",
                 borderRadius: "16px",
                 background: "#FFFFFF",
                 border: "1px solid #E2E8F0",
@@ -970,7 +471,7 @@ export default function PublicInfoPage({
                   letterSpacing: "-0.02em",
                 }}
               >
-                Executive Overview
+                Overview
               </h2>
               <p
                 style={{
@@ -991,12 +492,13 @@ export default function PublicInfoPage({
                   marginBottom: "16px",
                 }}
               >
-                Core System Capabilities
+                How it works
               </h3>
               <div
                 style={{
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(260px,100%), 1fr))",
                   gap: "20px",
                 }}
               >
@@ -1089,7 +591,8 @@ export default function PublicInfoPage({
                   padding: 0,
                   margin: 0,
                   display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                  gridTemplateColumns:
+                    "repeat(auto-fit, minmax(min(280px,100%), 1fr))",
                   gap: "12px",
                 }}
               >
@@ -1122,7 +625,7 @@ export default function PublicInfoPage({
                 background:
                   "linear-gradient(120deg, #059669 0%, #047857 58%, #065F46 100%)",
                 borderRadius: "16px",
-                padding: "32px 36px",
+                padding: "clamp(18px, 3vw, 32px)",
                 color: "#FFFFFF",
                 display: "flex",
                 alignItems: "center",
@@ -1141,7 +644,7 @@ export default function PublicInfoPage({
                     color: "#FFFFFF",
                   }}
                 >
-                  Ready to deploy UtilityQ for your practice?
+                  Ready to set up your workspace?
                 </h3>
                 <p
                   style={{
@@ -1151,15 +654,19 @@ export default function PublicInfoPage({
                     lineHeight: 1.5,
                   }}
                 >
-                  Launch a dedicated multi-tenant workspace with full currency
-                  support in minutes.
+                  Create an organization or sign in to your existing workspace.
                 </p>
               </div>
               <div
-                style={{ display: "flex", alignItems: "center", gap: "12px" }}
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "12px",
+                }}
               >
                 <Link
-                  href="/?auth=registerOrg"
+                  href="/landing?auth=registerOrg"
                   style={{
                     background: "#FFFFFF",
                     color: "#065F46",
@@ -1177,7 +684,7 @@ export default function PublicInfoPage({
                   Create Organization <ArrowRight size={14} />
                 </Link>
                 <Link
-                  href="/?auth=login"
+                  href="/landing?auth=login"
                   style={{
                     background: "rgba(255, 255, 255, 0.15)",
                     color: "#FFFFFF",
@@ -1260,44 +767,29 @@ export default function PublicInfoPage({
               <div className="footer-title-bar" />
               <ul className="footer-link-list">
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("workspace-portal")}
-                  >
-                    Enterprise Workspace Portal
-                  </button>
+                  <Link href="/services/workspace-portal">
+                    Organization workspace
+                  </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("consultant-directory")}
-                  >
+                  <Link href="/services/consultant-directory">
                     Consultant Directory & Capacity
-                  </button>
+                  </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("multi-currency-billing")}
-                  >
+                  <Link href="/services/multi-currency-billing">
                     Multi-Currency Billing
-                  </button>
+                  </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("time-tracking")}
-                  >
-                    Time Tracking & Strict Audit
-                  </button>
+                  <Link href="/services/time-tracking">
+                    Time tracking and approvals
+                  </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("utilization-analytics")}
-                  >
+                  <Link href="/services/utilization-analytics">
                     Utilization Analytics
-                  </button>
+                  </Link>
                 </li>
               </ul>
             </div>
@@ -1307,31 +799,22 @@ export default function PublicInfoPage({
               <div className="footer-title-bar" />
               <ul className="footer-link-list">
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("documentation")}
-                  >
+                  <Link href="/resources/documentation">
                     Documentation & Guides
-                  </button>
+                  </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("success-stories")}
-                  >
-                    Success Stories
-                  </button>
+                  <Link href="/resources/success-stories">
+                    Example workflows
+                  </Link>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setCurrentSlug("security-privacy")}
-                  >
+                  <Link href="/resources/security-privacy">
                     Security & Privacy Policy
-                  </button>
+                  </Link>
                 </li>
                 <li>
-                  <Link href="/?auth=registerOrg">
+                  <Link href="/landing?auth=registerOrg">
                     Register New Organization
                   </Link>
                 </li>
@@ -1351,8 +834,8 @@ export default function PublicInfoPage({
 
           <div className="footer-bottom-bar">
             <span>
-              © 2026 UtilityQ All rights reserved. Built for
-              strict financial integrity.
+              © 2026 UtilityQ All rights reserved. Built for strict financial
+              integrity.
             </span>
             <span>Version 1.0.0 · Preview</span>
           </div>

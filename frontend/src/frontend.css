@@ -1,0 +1,431 @@
+/* Shared public pages and workspace surfaces */
+:root {
+  --uq-ink: #102925;
+  --uq-muted: #476059;
+  --uq-accent: #007653;
+  --uq-line: #d5e9e0;
+  --uq-shadow: 0 12px 32px -18px #0f624524;
+}
+.uq-public,
+.uq-missing,
+.landing-container:is(.pending-membership-page, .onboarding-page) {
+  min-height: 100dvh;
+  color: var(--uq-ink);
+  background:
+    radial-gradient(ellipse 80% 470px at 70% 220px, #dcf6eb, transparent),
+    #f5fbf8;
+}
+.uq-public-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: #ffffffef;
+  border-bottom: 1px solid var(--uq-line);
+  backdrop-filter: blur(12px);
+}
+.uq-public-header nav {
+  max-width: 1220px;
+  margin: auto;
+  padding: 0 clamp(16px, 4vw, 36px);
+  min-height: 70px;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.uq-public-header a {
+  color: #344d45;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.uq-public-header a:hover {
+  color: var(--uq-accent);
+}
+.uq-public-header .uq-wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--uq-ink);
+  margin-right: auto;
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+}
+.uq-wordmark img {
+  width: 34px;
+  height: 34px;
+}
+.uq-public-header .uq-action,
+.lq-page .aq-submit,
+.uq-missing button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--uq-accent);
+  color: white;
+  border-radius: 10px;
+  padding: 10px 16px;
+}
+.uq-public-header .uq-action:hover,
+.uq-missing button:hover {
+  background: #005c42;
+  color: white;
+}
+.uq-plans {
+  max-width: 1220px;
+  margin: auto;
+  padding: 0 clamp(16px, 3vw, 30px) 60px;
+}
+.uq-page-intro {
+  text-align: center;
+  padding: clamp(40px, 5vw, 72px) 0 38px;
+}
+.uq-page-intro > span {
+  font-size: 14px;
+  display: block;
+  margin-bottom: 14px;
+  color: var(--uq-accent);
+  font-weight: 650;
+}
+.uq-page-intro h1 {
+  margin: 0;
+  color: var(--uq-ink);
+  font-size: clamp(36px, 4.5vw, 62px);
+  line-height: 1.08;
+  letter-spacing: -0.055em;
+  font-weight: 650;
+  text-wrap: balance;
+}
+.uq-page-intro h1 em {
+  font:
+    italic 1.06em/1 Georgia,
+    serif;
+  color: var(--uq-accent);
+  letter-spacing: -0.05em;
+}
+.uq-page-intro p {
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--uq-muted);
+  max-width: 62ch;
+  margin: 18px auto 0;
+  text-wrap: balance;
+}
+.uq-cycle {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 4px;
+  background: #e2efe9;
+  border-radius: 14px;
+  margin-top: 24px;
+}
+.uq-cycle button {
+  cursor: pointer;
+  border: 0;
+  color: #315649;
+  font-size: 14px;
+  font-weight: 600;
+  background: none;
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+.uq-cycle button[aria-pressed="true"] {
+  background: var(--uq-accent);
+  color: white;
+}
+.uq-cycle button[aria-pressed="false"]:hover {
+  background: #ffffff94;
+}
+.uq-info .uq-page-intro {
+  padding-inline: 20px;
+  border-bottom: 1px solid var(--uq-line);
+}
+.uq-info .public-info-layout > main {
+  min-width: 0;
+}
+.uq-info .floating-nav-card,
+.uq-info .panel,
+.lq-page .aq-shell,
+.onboarding-page .onboarding-card,
+.uq-missing .not-found-card {
+  border-color: var(--uq-line);
+  border-radius: 20px;
+  box-shadow: var(--uq-shadow);
+}
+.uq-missing {
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+.uq-missing .not-found-card {
+  width: min(100%, 440px);
+  padding: 32px;
+  background: white;
+  text-align: center;
+}
+.uq-missing h1 {
+  font:
+    italic 72px/1 Georgia,
+    serif;
+  color: var(--uq-accent);
+  margin: 10px 0;
+}
+.uq-missing p {
+  margin: 12px auto 22px;
+  color: var(--uq-muted);
+}
+.uq-missing svg {
+  color: var(--uq-accent);
+}
+.uq-missing button svg {
+  color: white;
+}
+.lq-page .aq-rail {
+  background: #064838;
+}
+.lq-page :is(.aq-input, .aq-select) {
+  border-color: #c9ddd4;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.lq-page .aq-input:focus {
+  border-color: var(--uq-accent);
+  box-shadow: 0 0 0 3px #00765318;
+}
+.lq-page .aq-shell :is(h2, h3) {
+  letter-spacing: -0.035em;
+}
+.landing-container .membership-page-header {
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.landing-container .membership-page-header > div {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+:is(.uq-public, .lq-page, .app-shell, .landing-container, .uq-missing)
+  :is(button, a):focus-visible {
+  outline: 3px solid #068261;
+  outline-offset: 3px;
+}
+
+/* Workspace */
+.app-shell {
+  --canvas: #f5f9f7;
+  --ink-900: var(--uq-ink);
+  --ink-600: var(--uq-muted);
+  --ink-500: #576c65;
+  --surface-gradient: linear-gradient(white, white);
+  --border: #dce8e2;
+  --border-light: #ebf1ee;
+  --radius-lg: 16px;
+  --radius-md: 12px;
+  --shadow-xs: 0 3px 12px #11483606;
+}
+.app-shell .sidebar {
+  background: #073c32;
+}
+.app-shell .nav-item {
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 10px;
+  color: #d4e8e1;
+}
+.app-shell .nav-item.is-active {
+  background: #08664e;
+  color: #fff;
+  border-color: #27866a;
+  box-shadow: none;
+}
+.app-shell .nav-item.is-active svg {
+  color: #acffdb;
+}
+.app-shell .sidebar :focus-visible {
+  outline-color: #acffdb;
+}
+.app-shell .topbar {
+  background: #fffffffa;
+  border-color: var(--border);
+}
+.app-shell :is(.main-shell, .content-area) {
+  background: var(--canvas);
+}
+.app-shell .content-area .dashboard-page .page-heading-row {
+  color: var(--uq-ink);
+  background: linear-gradient(110deg, #fff, #ecfaf3);
+  border: 1px solid var(--uq-line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-xs);
+  padding: clamp(16px, 2vw, 26px);
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.app-shell .content-area .dashboard-page .page-heading-row h1 {
+  color: var(--uq-ink);
+  font-size: clamp(26px, 2.3vw, 36px);
+  letter-spacing: -0.045em;
+  font-weight: 650;
+  line-height: 1.16;
+}
+.app-shell .content-area .dashboard-page .page-heading-row .eyebrow {
+  color: var(--uq-accent);
+  font-size: 11px;
+  letter-spacing: 0.07em;
+}
+.app-shell .content-area .dashboard-page .page-heading-row .eyebrow-dot {
+  display: none;
+}
+.app-shell
+  .content-area
+  .dashboard-page
+  .page-heading-row
+  :is(.page-subtitle, .last-updated) {
+  color: var(--uq-muted);
+  line-height: 1.55;
+  font-size: 13px;
+}
+.app-shell .content-area .dashboard-page .page-heading-row .button-primary,
+.app-shell .button-primary {
+  background: var(--uq-accent);
+  color: white;
+  border-color: var(--uq-accent);
+  border-radius: 10px;
+  box-shadow: none;
+}
+.app-shell
+  .content-area
+  .dashboard-page
+  .page-heading-row
+  .button-primary:hover,
+.app-shell .button-primary:hover {
+  background: #005c42;
+}
+.app-shell .heading-actions {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.app-shell
+  :is(
+    .panel,
+    .kpi-card,
+    .directory-summary-item,
+    .settings-card,
+    .alert-summary-card,
+    .surface-card,
+    .report-toolbar
+  ) {
+  border-color: var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow-xs);
+}
+.app-shell .kpi-card::before {
+  display: none;
+}
+.app-shell .kpi-card .kpi-value {
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell .kpi-label,
+.app-shell .panel-eyebrow {
+  color: var(--uq-muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.app-shell .panel-header h2 {
+  letter-spacing: -0.025em;
+  font-weight: 650;
+}
+.app-shell .table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+/* Keep positioned timesheet cells inside the horizontal scroll area. */
+.weekly-grid-table-wrap {
+  position: relative;
+}
+.app-shell .table-scroll thead th {
+  color: #426358;
+  background: #f4faf7;
+  font-size: 11px;
+  letter-spacing: 0.025em;
+}
+.app-shell .table-scroll td {
+  font-size: 12px;
+  color: #304b41;
+  font-variant-numeric: tabular-nums;
+}
+.app-shell .table-scroll tbody tr:hover {
+  background: #f3faf7;
+}
+.app-shell .uq-plans {
+  padding-inline: 0;
+}
+.app-shell .uq-page-intro {
+  padding-block: 24px 32px;
+}
+.app-shell .uq-page-intro h1 {
+  font-size: 36px;
+}
+@media (max-width: 640px) {
+  .uq-public-header nav {
+    gap: 12px;
+    min-height: 62px;
+  }
+  .uq-public-header .uq-wordmark {
+    font-size: 19px;
+    gap: 4px;
+  }
+  .uq-wordmark img {
+    width: 27px;
+    height: 27px;
+  }
+  .uq-public-header nav a:nth-child(2) {
+    display: none;
+  }
+  .uq-public-header a,
+  .uq-cycle button {
+    font-size: 13px;
+  }
+  .uq-public-header .uq-action {
+    padding: 9px 11px;
+  }
+  .uq-action svg {
+    display: none;
+  }
+  .uq-page-intro p {
+    font-size: 15px;
+  }
+  .app-shell .heading-actions .button {
+    white-space: normal;
+  }
+  .app-shell .dashboard-page .page-heading-row > div {
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell
+    :is(.kpi-card, .page-transition-stage, .dashboard-page > *, .panel),
+  .lq-page .lq-price-card {
+    animation: none;
+    transition: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .uq-feedback-trigger span {
+    display: none;
+  }
+  .uq-feedback-trigger {
+    min-height: 44px;
+  }
+  .uq-info .public-info-mobile-trigger {
+    bottom: 78px;
+  }
+}
+.uq-info .floating-nav-item {
+  text-decoration: none;
+}
