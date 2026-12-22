@@ -233,54 +233,84 @@ function ProtectedView({
       >
         <div
           className="auth-modal-card"
-          style={{ textAlign: "center", maxWidth: "460px" }}
+          style={{
+            textAlign: "center",
+            maxWidth: "460px",
+            background: "#FFFFFF",
+            border: "1px solid #D1E4DD",
+            borderRadius: "20px",
+            padding: "36px 32px",
+            boxShadow: "0 24px 56px -24px rgba(4, 73, 53, 0.22)",
+          }}
         >
           <div
             style={{
-              width: "48px",
-              height: "48px",
-              borderRadius: "12px",
-              background: "rgba(14, 165, 233, 0.15)",
-              color: "#38BDF8",
+              width: "52px",
+              height: "52px",
+              borderRadius: "14px",
+              background: "#ECFDF5",
+              border: "1px solid #A7F3D0",
+              color: "#047857",
               display: "grid",
               placeItems: "center",
-              margin: "0 auto 16px",
+              margin: "0 auto 18px",
             }}
           >
             <Lock size={24} />
           </div>
           <h3
             style={{
-              fontSize: "20px",
+              fontSize: "22px",
               fontWeight: 800,
-              color: "#fff",
-              marginBottom: "8px",
+              color: "#0F172A",
+              letterSpacing: "-0.025em",
+              marginBottom: "10px",
             }}
           >
-            Authentication Required
+            Sign in required
           </h3>
           <p
             style={{
-              color: "#94A3B8",
+              color: "#475569",
               fontSize: "14px",
-              lineHeight: "1.5",
+              lineHeight: "1.6",
               marginBottom: "24px",
             }}
           >
-            This section contains restricted operations. Please sign in to
-            verify your credentials.
+            This workspace page is protected. Sign in to access your
+            organization dashboard, or return to the homepage.
           </p>
-          <Link
-            href="/?auth=login"
-            className="btn-auth-submit"
-            style={{
-              display: "inline-flex",
-              width: "100%",
-              justifyContent: "center",
-            }}
-          >
-            Log In to View Billable Hours
-          </Link>
+          <div style={{ display: "grid", gap: "10px" }}>
+            <Link
+              href="/?auth=login"
+              className="btn-auth-submit"
+              style={{
+                display: "inline-flex",
+                width: "100%",
+                justifyContent: "center",
+                textDecoration: "none",
+              }}
+            >
+              Sign in to UtilityQ
+            </Link>
+            <Link
+              href="/"
+              style={{
+                display: "inline-flex",
+                width: "100%",
+                justifyContent: "center",
+                padding: "10px 16px",
+                borderRadius: "10px",
+                border: "1px solid #CBD5E1",
+                color: "#334155",
+                fontSize: "13.5px",
+                fontWeight: 650,
+                textDecoration: "none",
+              }}
+            >
+              Back to Home
+            </Link>
+          </div>
         </div>
       </div>
     );
