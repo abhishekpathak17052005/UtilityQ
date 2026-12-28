@@ -18,7 +18,7 @@ jobs:
     steps:
       - name: Ping Render backend (/api/ping)
         run: |
-          BACKEND_URL="${{ vars.BACKEND_PING_URL || 'https://utilityq-backend-zvzh.onrender.com/api/ping' }}"
+          BACKEND_URL="${{ vars.BACKEND_PING_URL || 'https://utilityq-9tq9.onrender.com/api/ping' }}"
           echo "Pinging $BACKEND_URL"
           curl -fsS --max-time 30 --retry 2 --retry-delay 5 -H "x-nexcore-keepalive: 1" "$BACKEND_URL" || true
 
